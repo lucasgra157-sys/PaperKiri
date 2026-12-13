@@ -1,7 +1,6 @@
-import type { AccKey, LayoutMode, Outfit, SlotKey, Sprite, StageDef } from './types';
+import { ACC_KEYS, SKIN_TONES } from './collections';
 import {
   PAL,
-  SpriteBank,
   bump,
   clamp,
   clamp01,
@@ -18,6 +17,20 @@ import {
   ss,
   starP,
 } from './paperCraft';
+import type { SpriteBank } from './wardrobeSprites';
+import type {
+  AccKey,
+  AnimConfig,
+  EntryAnimStyle,
+  ExpressionId,
+  LayoutMode,
+  Outfit,
+  SlotKey,
+  Sprite,
+  StageDef,
+} from './types';
+
+export { ACC_KEYS };
 
 export const STAGES: StageDef[] = [
   { t: 0, n: 'Abertura', s: 'Abertura' },
@@ -36,15 +49,33 @@ export const WIN: Record<SlotKey, [number, number]> = {
   shoeL: [32.6, 35.4],
   shoeR: [36, 38.8],
   hat: [40.4, 41.9],
-  necklace: [42.2, 43.5],
-  boa: [43.8, 45.1],
-  gloves: [45.3, 46.5],
-  fan: [46.6, 47.5],
-  glasses: [46.9, 47.8],
-  parasol: [47.2, 48.0],
+  necklace: [42.0, 43.2],
+  boa: [43.3, 44.3],
+  gloves: [44.4, 45.3],
+  fan: [45.4, 46.1],
+  glasses: [45.8, 46.5],
+  parasol: [46.2, 47.0],
+  crown: [40.4, 41.8],
+  wings: [41.5, 42.9],
+  wand: [45.2, 46.2],
+  backpack: [41.6, 42.8],
+  kitty: [46.3, 47.4],
+  earHeadband: [40.6, 41.8],
+  giantBow: [40.8, 42.0],
+  scarf: [42.6, 43.8],
+  heartBag: [44.5, 45.6],
+  starGlasses: [45.7, 46.6],
+  mic: [45.9, 46.9],
+  bouquet: [46.0, 47.0],
+  umbrella: [46.1, 47.1],
+  carnivalMask: [45.6, 46.5],
+  heroCape: [41.2, 42.6],
+  flowerCrown: [40.7, 41.9],
+  mermaidStar: [41.0, 42.1],
+  balloon: [46.6, 47.7],
 };
 
-export const FROM: Record<SlotKey, { x: number; y: number; r: number }> = {
+const BASE_FROM: Record<string, { x: number; y: number; r: number }> = {
   hair: { x: -180, y: 230, r: -0.5 },
   top: { x: 1290, y: 660, r: 0.5 },
   bottom: { x: -230, y: 980, r: -0.55 },
@@ -59,7 +90,10 @@ export const FROM: Record<SlotKey, { x: number; y: number; r: number }> = {
   parasol: { x: -220, y: 170, r: -0.5 },
 };
 
-export const ACC_KEYS: AccKey[] = ['hat', 'necklace', 'boa', 'gloves', 'fan', 'glasses', 'parasol'];
+export function fromPoint(slot: SlotKey) {
+  return BASE_FROM[slot] ?? { x: slot.length % 2 ? -200 : 1280, y: 520, r: slot.length % 2 ? -0.45 : 0.45 };
+}
+
 export const SLOTS: SlotKey[] = ['hair', 'top', 'bottom', 'shoeL', 'shoeR', ...ACC_KEYS];
 
 export function stageMetrics(layout: LayoutMode) {
@@ -105,9 +139,6 @@ export interface DollPose {
   RW: (lx: number, ly: number) => { x: number; y: number };
 }
 
-// CORREÇÃO PRINCIPAL DE CINEMÁTICA:
-// Em Canvas 2D, ctx.rotate(a) gira (0, +1) para (-sin(a), +cos(a)).
-// Usar +sin(a) fazia cotovelos e tornozelos se deslocarem na direção OPOSTA dos sprites!
 function dir(a: number) {
   return { x: -Math.sin(a), y: Math.cos(a) };
 }
@@ -138,22 +169,53 @@ export function computePose(
   cycle: number,
   rootX = 540,
   rootY = 960,
-  scale = 1
+  scale = 1,
+  animCfg?: AnimConfig,
+  bgIdx = 0,
+  reactionTimes?: { hair?: number; bottom?: number }
 ): DollPose {
+  const isSpace = bgIdx === 9 || animCfg?.idleStyle === 'float';
+  const isTwirl = animCfg?.idleStyle === 'twirl';
+  const isHeartIdle = animCfg?.idleStyle === 'heart';
+
   const sway = Math.sin(amb * 0.9) * 0.02 + Math.sin(amb * 0.53 + 1.3) * 0.008;
   const bx = 1 + Math.sin(amb * 1.6) * 0.004;
   const sy = 1 + Math.sin(amb * 1.6) * 0.006;
-  const headTilt = Math.sin(amb * 0.7 + 1) * 0.035 + bump(t, 9.4, 1.2) * 0.1 - bump(t, 41.9, 1) * 0.06;
+
+  // Reação ao cabelo novo (sacudida alegre da cabeça)
+  let hairReact = 0;
+  if (animCfg?.pieceReactions !== false) {
+    const hairAutoTau = t - WIN.hair[1];
+    if (hairAutoTau > 0 && hairAutoTau < 1.8) {
+      hairReact += Math.sin(hairAutoTau * 16) * 0.16 * Math.exp(-2.2 * hairAutoTau);
+    }
+    if (reactionTimes?.hair !== undefined) {
+      const rt = amb - reactionTimes.hair;
+      if (rt > 0 && rt < 1.6) hairReact += Math.sin(rt * 17) * 0.18 * Math.exp(-2.4 * rt);
+    }
+  }
+
+  const headTilt =
+    Math.sin(amb * 0.7 + 1) * 0.035 + bump(t, 9.4, 1.2) * 0.1 - bump(t, 41.9, 1) * 0.06 + hairReact;
   const armSwing = Math.sin(amb * 1.1) * 0.03;
   const armLift = bump(t, 19, 2.6) * 0.72;
   const starS = ss(48, 49.3, t);
 
-  // Braço esquerdo (x=-88): ângulo POSITIVO gira para fora (-x) e para cima!
-  // Braço direito (x=+88): ângulo NEGATIVO gira para fora (+x) e para cima!
-  const aUL = 0.12 + armSwing + armLift + starS * 2.25;
-  const aUR = -0.12 - armSwing - armLift - starS * 2.25;
-  const aFL = 0.06 + starS * 0.22;
-  const aFR = -0.06 - starS * 0.22;
+  let aUL = 0.12 + armSwing + armLift + starS * 2.25;
+  let aUR = -0.12 - armSwing - armLift - starS * 2.25;
+  let aFL = 0.06 + starS * 0.22;
+  let aFR = -0.06 - starS * 0.22;
+
+  if (isHeartIdle && starS < 0.2) {
+    const heartPulse = 0.7 + 0.3 * Math.sin(amb * 2.2);
+    aUL = lerp(aUL, 2.25, heartPulse);
+    aUR = lerp(aUR, -2.25, heartPulse);
+    aFL = lerp(aFL, 1.38, heartPulse);
+    aFR = lerp(aFR, -1.38, heartPulse);
+  } else if (isSpace && starS < 0.3) {
+    aUL += 0.34 + Math.sin(amb * 1.3) * 0.12;
+    aUR -= 0.34 + Math.sin(amb * 1.3) * 0.12;
+  }
 
   const stepL = bump(t, 29.6, 1.6) * 0.14;
   const stepR = bump(t, 30.4, 1.6) * 0.14;
@@ -166,21 +228,34 @@ export function computePose(
   const kAR = liftR * 0.62;
 
   const sp = clamp01((t - 49.6) / 2.3);
-  const spinAng = 6.28318 * eio(sp);
+  let spinAng = 6.28318 * eio(sp);
+
+  // Twirl idle periodic gentle spin or bottom piece reaction
+  if (isTwirl && (sp <= 0 || sp >= 1)) {
+    const cyc = amb % 6.5;
+    if (cyc < 1.8) {
+      spinAng = 6.28318 * eio(cyc / 1.8);
+    }
+  }
+  if (animCfg?.pieceReactions !== false && reactionTimes?.bottom !== undefined) {
+    const bt = amb - reactionTimes.bottom;
+    if (bt > 0 && bt < 1.3) spinAng = 6.28318 * eio(bt / 1.3);
+  }
+
   const cosS = Math.cos(spinAng);
   const spinSX = Math.abs(cosS) < 0.08 ? (cosS < 0 ? -0.08 : 0.08) : cosS;
-  const backView = cosS < 0 && sp > 0 && sp < 1;
+  const backView = cosS < 0 && spinAng > 0.01 && spinAng < 6.27;
 
   let swayEff = sway;
-  if (sp > 0 && sp < 1) swayEff += Math.sin(spinAng * 2) * 0.03;
+  if (spinAng > 0.01 && spinAng < 6.27) swayEff += Math.sin(spinAng * 2) * 0.03;
 
-  let hopY = 0;
+  let hopY = isSpace ? -38 + Math.sin(amb * 1.45) * 24 : 0;
   let sqx = 1;
   let sqy = 1;
   const h1 = (t - 54.6) / 0.85;
-  if (h1 > 0 && h1 < 1) hopY = -110 * Math.sin(Math.PI * h1);
+  if (h1 > 0 && h1 < 1) hopY += -110 * Math.sin(Math.PI * h1);
   const h2 = (t - 56.5) / 0.6;
-  if (h2 > 0 && h2 < 1) hopY = -60 * Math.sin(Math.PI * h2);
+  if (h2 > 0 && h2 < 1) hopY += -60 * Math.sin(Math.PI * h2);
   const q = ss(54.3, 54.6, t) * (1 - ss(54.6, 54.78, t));
   sqy -= 0.08 * q;
   sqx += 0.06 * q;
@@ -221,8 +296,6 @@ export function computePose(
     };
   };
 
-  // Ombros em (-88, -252) e (+88, -252) dentro da silhueta do tronco; quadris em (±48, +16)
-  // l3 = 36 coloca a posição da mão exatamente no centro da palma
   const armL = chain(-88, -252, aUL, 150, aFL, 140, 0, 36);
   const armR = chain(88, -252, aUR, 150, aFR, 140, 0, 36);
   const legL = chain(-48, 16, tAL, 280, kAL, 270, 0, 0);
@@ -258,8 +331,9 @@ export function computePose(
   };
 }
 
-export function drawFace(cx: CanvasRenderingContext2D, P: DollPose) {
+export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1, expression: ExpressionId = 'happy') {
   const hw = P.RW(0, -490);
+  const tone = SKIN_TONES[clamp(skinTone, 0, SKIN_TONES.length - 1)];
   cx.save();
   cx.translate(hw.x, hw.y);
   cx.rotate(P.sway + P.headTilt);
@@ -270,70 +344,80 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose) {
 
   for (let s = -1; s <= 1; s += 2) {
     const ex = 56 * s;
-    cx.strokeStyle = 'rgba(110,80,48,0.75)';
+    cx.strokeStyle = 'rgba(110,80,48,0.78)';
     cx.lineWidth = 4;
     cx.lineCap = 'round';
     cx.beginPath();
     cx.moveTo(ex - 17, -26 - sm * 4);
     cx.quadraticCurveTo(ex, -34 - sm * 6, ex + 17, -26 - sm * 4);
     cx.stroke();
-    if (lid > 0.92) {
+
+    const isSleepy = expression === 'sleepy';
+    const isWinkRight = expression === 'wink' && s === 1;
+    const isKissEye = expression === 'kiss' && s === -1;
+
+    if (lid > 0.92 || isSleepy || isWinkRight || isKissEye) {
       cx.strokeStyle = PAL.navyD;
       cx.lineWidth = 4.6;
       cx.beginPath();
-      cx.moveTo(ex - 15, 12);
-      cx.quadraticCurveTo(ex, 20, ex + 15, 12);
+      cx.moveTo(ex - 16, 12);
+      cx.quadraticCurveTo(ex, isSleepy ? 22 : 2, ex + 16, 12);
       cx.stroke();
-    } else {
-      const eh = 19 * (1 - lid * 0.9);
+    } else if (expression === 'starry') {
       cx.fillStyle = PAL.navyD;
       cx.beginPath();
-      cx.ellipse(ex, 10, 14.5, Math.max(2, eh), 0, 0, Math.PI * 2);
+      cx.ellipse(ex, 10, 16, 20, 0, 0, Math.PI * 2);
       cx.fill();
-      cx.fillStyle = 'rgba(255,255,255,0.92)';
+      cx.fillStyle = '#FFE45E';
+      cx.fill(starP(ex, 10, 11, 4.5, 4, -Math.PI / 2));
+    } else {
+      const eh = (expression === 'surprised' ? 23 : 19) * (1 - lid * 0.9);
+      cx.fillStyle = PAL.navyD;
       cx.beginPath();
-      cx.arc(ex - 4, 10 - eh * 0.35, 4.6, 0, Math.PI * 2);
+      cx.ellipse(ex, 10, expression === 'surprised' ? 16 : 14.5, Math.max(2, eh), 0, 0, Math.PI * 2);
+      cx.fill();
+      cx.fillStyle = 'rgba(255,255,255,0.94)';
+      cx.beginPath();
+      cx.arc(ex - 4, 10 - eh * 0.35, 4.8, 0, Math.PI * 2);
       cx.fill();
       cx.beginPath();
-      cx.arc(ex + 5, 10 + eh * 0.25, 2.2, 0, Math.PI * 2);
+      cx.arc(ex + 5, 10 + eh * 0.25, 2.3, 0, Math.PI * 2);
       cx.fill();
-      cx.strokeStyle = PAL.navyD;
-      cx.lineWidth = 3;
-      for (let k = 0; k < 3; k++) {
-        cx.beginPath();
-        cx.moveTo(ex + 14 * s, 4);
-        cx.lineTo(ex + 22 * s, 4 - 6 - k * 4);
-        cx.stroke();
-      }
-      if (lid > 0.25) {
-        cx.strokeStyle = 'rgba(201,161,124,0.9)';
-        cx.lineWidth = 3;
-        cx.beginPath();
-        cx.moveTo(ex - 14, 10 - eh);
-        cx.quadraticCurveTo(ex, 6 - eh, ex + 14, 10 - eh);
-        cx.stroke();
-      }
     }
+
     const cg = cx.createRadialGradient(88 * s, 52, 2, 88 * s, 52, 26);
-    cg.addColorStop(0, `rgba(243,168,184,${0.55 + 0.3 * sm})`);
+    cg.addColorStop(0, tone.blush);
     cg.addColorStop(1, 'rgba(243,168,184,0)');
     cx.fillStyle = cg;
     cx.beginPath();
     cx.arc(88 * s, 52, 26, 0, Math.PI * 2);
     cx.fill();
   }
-  cx.strokeStyle = 'rgba(201,161,124,0.95)';
+
+  cx.strokeStyle = tone.shade;
   cx.lineWidth = 2.6;
   cx.beginPath();
   cx.arc(0, 32, 6, 0.3, 2.8);
   cx.stroke();
-  cx.strokeStyle = 'rgba(255,255,255,0.6)';
-  cx.lineWidth = 1.4;
-  cx.beginPath();
-  cx.arc(1.6, 33.6, 6, 0.3, 2.8);
-  cx.stroke();
 
-  if (sm > 0.82) {
+  if (expression === 'kiss') {
+    cx.fillStyle = PAL.red;
+    cx.beginPath();
+    cx.ellipse(0, 66, 8, 9, 0, 0, Math.PI * 2);
+    cx.fill();
+    cx.fillStyle = PAL.pink;
+    cx.fill(heartP(36, 48, 12));
+  } else if (expression === 'surprised') {
+    cx.fillStyle = '#B34A4A';
+    cx.beginPath();
+    cx.ellipse(0, 68, 11, 14, 0, 0, Math.PI * 2);
+    cx.fill();
+  } else if (expression === 'sleepy') {
+    cx.fillStyle = '#B34A4A';
+    cx.beginPath();
+    cx.arc(0, 64, 7, 0, Math.PI * 2);
+    cx.fill();
+  } else if (sm > 0.82) {
     cx.fillStyle = '#B34A4A';
     cx.beginPath();
     cx.moveTo(-16, 62);
@@ -345,7 +429,6 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose) {
     cx.beginPath();
     cx.moveTo(-11, 63);
     cx.quadraticCurveTo(0, 69, 11, 63);
-    cx.quadraticCurveTo(0, 66, -11, 63);
     cx.closePath();
     cx.fill();
   } else {
@@ -379,6 +462,13 @@ export function renderDollCharacter(
   t: number,
   amb: number
 ) {
+  const tone = SKIN_TONES[clamp(outfit.skinTone, 0, SKIN_TONES.length - 1)];
+  const B = SPR.body;
+  const hairSet = SPR.getHair(outfit.hairShape, outfit.hairColor);
+  const topDef = SPR.tops[clamp(outfit.top, 0, SPR.tops.length - 1)];
+  const botSpr = SPR.bots[clamp(outfit.bottom, 0, SPR.bots.length - 1)];
+  const shoeSpr = SPR.shoes[clamp(outfit.shoes, 0, SPR.shoes.length - 1)];
+
   const drawLocal = (spr: Sprite, lx: number, ly: number, er = 0, esx = 1, esy = 1, a = 1) => {
     const p = P.RW(lx, ly);
     drawSpr(cx, spr, p.x, p.y, {
@@ -396,16 +486,16 @@ export function renderDollCharacter(
       cx.translate(p.x, p.y);
       cx.scale(P.spinSX * Math.abs(P.bx), P.sy);
       cx.globalAlpha *= P.dollA;
-      cx.fillStyle = PAL.skin;
+      cx.fillStyle = tone.base;
       cx.beginPath();
       cx.arc(0, 0, 16, 0, Math.PI * 2);
       cx.fill();
-      cx.strokeStyle = 'rgba(201,161,124,0.55)';
+      cx.strokeStyle = tone.shade;
       cx.lineWidth = 2;
       cx.stroke();
       cx.restore();
     }
-    drawSpr(cx, SPR.brad, p.x, p.y, { sx: P.spinSX * Math.abs(P.bx), sy: P.sy, a: P.dollA });
+    drawSpr(cx, B.brad, p.x, p.y, { sx: P.spinSX * Math.abs(P.bx), sy: P.sy, a: P.dollA });
   };
 
   const drawLimbAt = (spr: Sprite, pt: { x: number; y: number }, ang: number, side: number, a = 1) => {
@@ -418,103 +508,107 @@ export function renderDollCharacter(
     });
   };
 
-  const hairIdx = outfit.hair;
-  const topIdx = outfit.top;
-  const botIdx = outfit.bottom;
-  const shoeIdx = outfit.shoes;
   const hairR = Math.sin(amb * 1.1) * 0.015;
   const skirtR = Math.sin(amb * 1.3 + 1) * 0.02;
   const boaR = Math.sin(amb * 1.5) * 0.02;
   const fanWave = t > 46 ? Math.sin(amb * 3) * 0.12 : 0;
 
-  if (vis.accOn('parasol')) {
-    const pw = P.RW(-268, -600);
-    drawSpr(cx, SPR.parasol, pw.x, pw.y, {
-      r: P.sway - 0.18,
-      sx: P.spinSX * P.bx,
-      sy: P.sy,
-      a: P.dollA,
-    });
-    const hw2 = P.RW(P.armL.h.x, P.armL.h.y);
-    cx.save();
-    cx.globalAlpha *= P.dollA;
-    cx.strokeStyle = PAL.kraftD;
-    cx.lineWidth = 9 * Math.abs(P.sy);
-    cx.lineCap = 'round';
-    cx.beginPath();
-    cx.moveTo(pw.x, pw.y);
-    cx.lineTo(hw2.x, hw2.y);
-    cx.stroke();
-    cx.strokeStyle = 'rgba(255,255,255,0.4)';
-    cx.lineWidth = 2.6 * Math.abs(P.sy);
-    cx.beginPath();
-    cx.moveTo(pw.x - 3 * P.sy, pw.y);
-    cx.lineTo(hw2.x - 3 * P.sy, hw2.y);
-    cx.stroke();
-    cx.restore();
+  // Back-layer accessories (wings, heroCape, backpack, parasol, umbrella)
+  if (vis.accOn('heroCape')) {
+    const wcp = vis.wob('heroCape');
+    drawLocal(SPR.acc.heroCape, 0, -290, Math.sin(amb * 2) * 0.04 + wcp.r, wcp.s, wcp.s);
+  }
+  if (vis.accOn('wings')) {
+    const wwg = vis.wob('wings');
+    const wingFlutter = Math.sin(amb * 4) * 0.06;
+    drawLocal(SPR.acc.wings, 0, -240, wwg.r, (1 - Math.abs(wingFlutter)) * wwg.s, wwg.s);
+  }
+  if (vis.accOn('backpack')) {
+    const wbp = vis.wob('backpack');
+    drawLocal(SPR.acc.backpack, 0, -250, wbp.r, wbp.s, wbp.s);
+  }
+
+  for (const umbrellaKey of ['parasol', 'umbrella'] as const) {
+    if (vis.accOn(umbrellaKey)) {
+      const pw = P.RW(-268, -600);
+      drawSpr(cx, SPR.acc[umbrellaKey], pw.x, pw.y, {
+        r: P.sway - 0.18,
+        sx: P.spinSX * P.bx,
+        sy: P.sy,
+        a: P.dollA,
+      });
+      const hw2 = P.RW(P.armL.h.x, P.armL.h.y);
+      cx.save();
+      cx.globalAlpha *= P.dollA;
+      cx.strokeStyle = PAL.kraftD;
+      cx.lineWidth = 9 * Math.abs(P.sy);
+      cx.lineCap = 'round';
+      cx.beginPath();
+      cx.moveTo(pw.x, pw.y);
+      cx.lineTo(hw2.x, hw2.y);
+      cx.stroke();
+      cx.restore();
+    }
   }
 
   if (vis.hairOn && !P.backView) {
     const w0 = vis.wob('hair');
-    drawLocal(hairIdx === 0 ? SPR.hairBack0 : SPR.hairBack1, 0, -490, hairR + w0.r, w0.s, w0.s);
+    drawLocal(hairSet.back, 0, -490, hairR + w0.r, w0.s, w0.s);
   }
 
-  // Pernas e joelhos + Sapatos encaixados perfeitamente no tornozelo
-  drawLimbAt(SPR.legU, P.legL.s, P.tAL, -1);
-  drawLimbAt(SPR.legU, P.legR.s, P.tAR, 1);
-  drawLimbAt(SPR.legL, P.legL.e, P.tAL + P.kAL, -1);
-  drawLimbAt(SPR.legL, P.legR.e, P.tAR + P.kAR, 1);
+  // Legs + Shoes
+  drawLimbAt(B.legU, P.legL.s, P.tAL, -1);
+  drawLimbAt(B.legU, P.legR.s, P.tAR, 1);
+  drawLimbAt(B.legL, P.legL.e, P.tAL + P.kAL, -1);
+  drawLimbAt(B.legL, P.legR.e, P.tAR + P.kAR, 1);
   drawJoint(-48, 16, true);
   drawJoint(48, 16, true);
   drawJoint(P.legL.e.x, P.legL.e.y, true);
   drawJoint(P.legR.e.x, P.legR.e.y, true);
 
-  const shoeSprite = [SPR.shoe0, SPR.shoe1, SPR.shoe2, SPR.shoe3][shoeIdx];
   if (vis.shoeLOn) {
     const wl = vis.wob('shoeL');
-    drawLimbAt(shoeSprite, P.legL.w, P.tAL + P.kAL + wl.r, -1);
+    drawLimbAt(shoeSpr, P.legL.w, P.tAL + P.kAL + wl.r, -1);
   }
   if (vis.shoeROn) {
     const wr = vis.wob('shoeR');
-    drawLimbAt(shoeSprite, P.legR.w, P.tAR + P.kAR + wr.r, 1);
+    drawLimbAt(shoeSpr, P.legR.w, P.tAR + P.kAR + wr.r, 1);
   }
 
-  // Braços superiores saem de trás do tronco (encaixe firme no ombro)
-  drawLimbAt(SPR.armU, P.armL.s, P.aUL, -1);
-  drawLimbAt(SPR.armU, P.armR.s, P.aUR, 1);
-  if (vis.topOn && topIdx === 3) {
-    drawLimbAt(SPR.top3SleeveU, P.armL.s, P.aUL, -1);
-    drawLimbAt(SPR.top3SleeveU, P.armR.s, P.aUR, 1);
+  // Upper arms behind torso
+  drawLimbAt(B.armU, P.armL.s, P.aUL, -1);
+  drawLimbAt(B.armU, P.armR.s, P.aUR, 1);
+  if (vis.topOn && topDef.sleeveU) {
+    drawLimbAt(topDef.sleeveU, P.armL.s, P.aUL, -1);
+    drawLimbAt(topDef.sleeveU, P.armR.s, P.aUR, 1);
   }
 
-  drawLocal(SPR.torso, 0, -320);
-  drawLocal(SPR.undTop, 0, -268);
-  drawLocal(SPR.undBot, 0, -70);
+  drawLocal(B.torso, 0, -320);
+  drawLocal(B.undTop, 0, -268);
+  drawLocal(B.undBot, 0, -70);
 
   if (vis.botOn) {
     const wb = vis.wob('bottom');
-    const botSprite = [SPR.bot0, SPR.bot1, SPR.bot2, SPR.bot3][botIdx];
-    drawLocal(botSprite, 0, -84, skirtR + wb.r, wb.s, wb.s);
+    drawLocal(botSpr, 0, -84, skirtR + wb.r, wb.s, wb.s);
   }
 
   if (vis.topOn) {
     const wt = vis.wob('top');
-    const topSprite = [SPR.top0, SPR.top1, SPR.top2, SPR.top3][topIdx];
-    drawLocal(topSprite, 0, -292, wt.r, wt.s, wt.s);
+    drawLocal(topDef.main, 0, -292, wt.r, wt.s, wt.s);
   }
 
-  // Antebraços + mãos na frente da roupa
-  drawLimbAt(SPR.armL, P.armL.e, P.aUL + P.aFL, -1);
-  drawLimbAt(SPR.armL, P.armR.e, P.aUR + P.aFR, 1);
+  // Forearms + hands
+  drawLimbAt(B.armL, P.armL.e, P.aUL + P.aFL, -1);
+  drawLimbAt(B.armL, P.armR.e, P.aUR + P.aFR, 1);
 
   if (vis.topOn) {
-    if (topIdx === 2) {
-      drawLimbAt(SPR.top2Sleeve, P.armL.s, P.aUL, -1);
-      drawLimbAt(SPR.top2Sleeve, P.armR.s, P.aUR, 1);
+    if (topDef.puffSleeve) {
+      drawLimbAt(topDef.puffSleeve, P.armL.s, P.aUL, -1);
+      drawLimbAt(topDef.puffSleeve, P.armR.s, P.aUR, 1);
     }
-    if (topIdx === 3) {
-      drawLimbAt(SPR.top3SleeveL, P.armL.e, P.aUL + P.aFL, -1);
-      drawLimbAt(SPR.top3SleeveL, P.armR.e, P.aUR + P.aFR, 1);
+    if (topDef.sleeveL) {
+      drawLimbAt(topDef.sleeveL, P.armL.e, P.aUL + P.aFL, -1);
+      drawLimbAt(topDef.sleeveL, P.armR.e, P.aUR + P.aFR, 1);
     }
   }
 
@@ -523,112 +617,160 @@ export function renderDollCharacter(
 
   if (vis.accOn('gloves') && !P.backView) {
     const wg = vis.wob('gloves');
-    drawLimbAt(SPR.gloves, P.armL.e, P.aUL + P.aFL + wg.r, -1);
-    drawLimbAt(SPR.gloves, P.armR.e, P.aUR + P.aFR + wg.r, 1);
+    drawLimbAt(SPR.acc.gloves, P.armL.e, P.aUL + P.aFL + wg.r, -1);
+    drawLimbAt(SPR.acc.gloves, P.armR.e, P.aUR + P.aFR + wg.r, 1);
   }
 
   drawJoint(P.armL.e.x, P.armL.e.y, false);
   drawJoint(P.armR.e.x, P.armR.e.y, false);
 
-  if (vis.accOn('necklace') && !P.backView) {
-    cx.save();
-    cx.globalAlpha *= P.dollA * 0.5;
-    const dots = [
-      [0, -236],
-      [-22, -224],
-      [22, -224],
-      [-36, -206],
-      [0, -208],
-      [36, -206],
-    ];
-    for (const d of dots) {
-      const dp = P.RW(d[0], d[1]);
-      const gg = cx.createRadialGradient(dp.x, dp.y, 1, dp.x, dp.y, 9);
-      gg.addColorStop(0, 'rgba(227,179,76,0.5)');
-      gg.addColorStop(1, 'rgba(227,179,76,0)');
-      cx.fillStyle = gg;
-      cx.beginPath();
-      cx.arc(dp.x, dp.y, 9, 0, Math.PI * 2);
-      cx.fill();
-    }
-    cx.restore();
-    const wn = vis.wob('necklace');
-    drawLocal(SPR.necklace, 0, -318, wn.r, wn.s, wn.s);
+  if (vis.accOn('heartBag')) {
+    const whb = vis.wob('heartBag');
+    drawLocal(SPR.acc.heartBag, -110, -86, 0.08 + whb.r, whb.s, whb.s);
   }
 
+  if (vis.accOn('kitty')) {
+    const wk = vis.wob('kitty');
+    drawLocal(SPR.acc.kitty, -42, -135, Math.sin(amb * 2) * 0.04 + wk.r, wk.s, wk.s);
+  }
+
+  if (vis.accOn('necklace') && !P.backView) {
+    const wn = vis.wob('necklace');
+    drawLocal(SPR.acc.necklace, 0, -318, wn.r, wn.s, wn.s);
+  }
+  if (vis.accOn('scarf')) {
+    const ws = vis.wob('scarf');
+    drawLocal(SPR.acc.scarf, 0, -310, ws.r, ws.s, ws.s);
+  }
   if (vis.accOn('boa')) {
     const wbo = vis.wob('boa');
-    drawLocal(SPR.boa, 0, -296, boaR + wbo.r, wbo.s, wbo.s);
+    drawLocal(SPR.acc.boa, 0, -296, boaR + wbo.r, wbo.s, wbo.s);
   }
 
-  drawLocal(SPR.head, 0, -490, P.headTilt);
-  if (!P.backView) drawFace(cx, P);
+  drawLocal(B.head, 0, -490, P.headTilt);
+  if (!P.backView) drawFace(cx, P, outfit.skinTone, outfit.expression);
 
   if (P.backView) {
-    drawLocal(hairIdx === 0 ? SPR.hairBack0 : SPR.hairBack1, 0, -490, hairR);
-    if (vis.hairOn && hairIdx === 1) drawLocal(SPR.hairBun, 0, -700, hairR);
+    drawLocal(hairSet.back, 0, -490, hairR);
+    if (vis.hairOn && hairSet.topExtra) drawLocal(hairSet.topExtra, 0, -695, hairR);
   } else if (vis.hairOn) {
     const wf = vis.wob('hair');
-    drawLocal(hairIdx === 0 ? SPR.hairFront0 : SPR.hairFront1, 0, -490, hairR + wf.r, wf.s, wf.s);
-    if (hairIdx === 1) drawLocal(SPR.hairBun, 0, -700, hairR + wf.r, wf.s, wf.s);
+    drawLocal(hairSet.front, 0, -490, hairR + wf.r, wf.s, wf.s);
+    if (hairSet.topExtra) drawLocal(hairSet.topExtra, 0, -695, hairR + wf.r, wf.s, wf.s);
   }
 
+  // Head & Face accessories
+  if (vis.accOn('flowerCrown')) {
+    const wfc = vis.wob('flowerCrown');
+    drawLocal(SPR.acc.flowerCrown, 0, -600, P.headTilt + wfc.r, wfc.s, wfc.s);
+  }
+  if (vis.accOn('earHeadband')) {
+    const weh = vis.wob('earHeadband');
+    drawLocal(SPR.acc.earHeadband, 0, -610, P.headTilt + weh.r, weh.s, weh.s);
+  }
+  if (vis.accOn('giantBow')) {
+    const wgb = vis.wob('giantBow');
+    drawLocal(SPR.acc.giantBow, 0, -640, P.headTilt + wgb.r, wgb.s, wgb.s);
+  }
+  if (vis.accOn('crown')) {
+    const wcr = vis.wob('crown');
+    drawLocal(SPR.acc.crown, 0, -648, P.headTilt + wcr.r, wcr.s, wcr.s);
+  }
   if (vis.accOn('hat')) {
     const wh = vis.wob('hat');
-    drawLocal(SPR.hat, 0, -618, -0.08 + wh.r, wh.s, wh.s);
+    drawLocal(SPR.acc.hat, 0, -618, -0.08 + wh.r, wh.s, wh.s);
   }
-  if (vis.accOn('glasses') && !P.backView) {
-    const wgl = vis.wob('glasses');
-    drawLocal(SPR.glasses, 0, -490, P.headTilt + wgl.r, wgl.s, wgl.s);
+  if (vis.accOn('mermaidStar')) {
+    const wms = vis.wob('mermaidStar');
+    drawLocal(SPR.acc.mermaidStar, -104, -578, -0.2 + P.headTilt + wms.r, wms.s, wms.s);
   }
+
+  if (!P.backView) {
+    if (vis.accOn('glasses')) {
+      const wgl = vis.wob('glasses');
+      drawLocal(SPR.acc.glasses, 0, -490, P.headTilt + wgl.r, wgl.s, wgl.s);
+    }
+    if (vis.accOn('starGlasses')) {
+      const wsg = vis.wob('starGlasses');
+      drawLocal(SPR.acc.starGlasses, 0, -490, P.headTilt + wsg.r, wsg.s, wsg.s);
+    }
+    if (vis.accOn('carnivalMask')) {
+      const wcm = vis.wob('carnivalMask');
+      drawLocal(SPR.acc.carnivalMask, 0, -490, P.headTilt + wcm.r, wcm.s, wcm.s);
+    }
+  }
+
+  // Hand-held accessories
   if (vis.accOn('fan')) {
     const wfa = vis.wob('fan');
-    drawLimbAt(SPR.fan, P.armR.h, -0.55 + fanWave + (P.aUR + P.aFR) * 0.3 + wfa.r, 1);
+    drawLimbAt(SPR.acc.fan, P.armR.h, -0.55 + fanWave + (P.aUR + P.aFR) * 0.3 + wfa.r, 1);
   }
-  if (vis.accOn('parasol')) {
-    const hwp = P.RW(P.armL.h.x, P.armL.h.y);
-    cx.save();
-    cx.globalAlpha *= P.dollA;
-    cx.strokeStyle = PAL.kraftD;
-    cx.lineWidth = 8 * Math.abs(P.sy);
-    cx.lineCap = 'round';
-    cx.beginPath();
-    cx.arc(hwp.x, hwp.y + 12 * P.sy, 11 * P.sy, Math.PI * 0.2, Math.PI * 1.1);
-    cx.stroke();
-    cx.restore();
+  if (vis.accOn('wand')) {
+    const wwd = vis.wob('wand');
+    drawLimbAt(SPR.acc.wand, P.armR.h, 0.25 + fanWave + (P.aUR + P.aFR) * 0.5 + wwd.r, 1);
+  }
+  if (vis.accOn('mic')) {
+    const wmc = vis.wob('mic');
+    drawLimbAt(SPR.acc.mic, P.armR.h, 0.1 + (P.aUR + P.aFR) * 0.5 + wmc.r, 1);
+  }
+  if (vis.accOn('bouquet')) {
+    const wbq = vis.wob('bouquet');
+    drawLimbAt(SPR.acc.bouquet, P.armL.h, -0.2 + (P.aUL + P.aFL) * 0.4 + wbq.r, 1);
+  }
+  if (vis.accOn('balloon')) {
+    const wbl = vis.wob('balloon');
+    drawLimbAt(SPR.acc.balloon, P.armL.h, Math.sin(amb * 2) * 0.08 + wbl.r, 1);
   }
 }
 
 export function cloneOutfit(o: Outfit): Outfit {
   return {
-    hair: o.hair,
+    hairShape: o.hairShape,
+    hairColor: o.hairColor,
     top: o.top,
     bottom: o.bottom,
     shoes: o.shoes,
+    skinTone: o.skinTone,
+    expression: o.expression,
+    paperPattern: o.paperPattern,
     acc: { ...o.acc },
   };
 }
 
-export function randOutfit(rnd: () => number): Outfit {
+export function randOutfit(rnd: () => number, current?: Outfit): Outfit {
+  const patterns: Outfit['paperPattern'][] = [
+    'plain',
+    'lace',
+    'kraft',
+    'metallic',
+    'glitter',
+    'polka',
+    'stripes',
+    'gingham',
+    'stars',
+    'flowers',
+    'hearts',
+    'rainbow',
+  ];
+  const exps: ExpressionId[] = ['happy', 'wink', 'kiss', 'surprised', 'starry'];
   const o: Outfit = {
-    hair: Math.floor(rnd() * 2),
-    top: Math.floor(rnd() * 4),
-    bottom: Math.floor(rnd() * 4),
-    shoes: Math.floor(rnd() * 4),
-    acc: {
-      hat: rnd() < 0.6,
-      necklace: rnd() < 0.6,
-      boa: rnd() < 0.45,
-      gloves: rnd() < 0.5,
-      fan: rnd() < 0.35,
-      glasses: rnd() < 0.3,
-      parasol: rnd() < 0.25,
-    },
+    hairShape: Math.floor(rnd() * 12),
+    hairColor: Math.floor(rnd() * 8),
+    top: Math.floor(rnd() * 16),
+    bottom: Math.floor(rnd() * 14),
+    shoes: Math.floor(rnd() * 12),
+    skinTone: current ? current.skinTone : Math.floor(rnd() * 6),
+    expression: exps[Math.floor(rnd() * exps.length)],
+    paperPattern: patterns[Math.floor(rnd() * patterns.length)],
+    acc: Object.fromEntries(ACC_KEYS.map((k, idx) => [k, idx < 7 ? rnd() < 0.28 : rnd() < 0.14])) as Record<
+      AccKey,
+      boolean
+    >,
   };
   let n = 0;
   for (const k of ACC_KEYS) if (o.acc[k]) n++;
   if (n < 2) {
-    o.acc.hat = true;
+    o.acc.crown = true;
     o.acc.necklace = true;
   }
   return o;
@@ -642,7 +784,7 @@ export function slotEnabled(slot: SlotKey, o: Outfit): boolean {
 }
 
 export function slotIdx(slot: SlotKey, o: Outfit): number {
-  if (slot === 'hair') return o.hair;
+  if (slot === 'hair') return o.hairShape;
   if (slot === 'top') return o.top;
   if (slot === 'bottom') return o.bottom;
   if (slot === 'shoeL' || slot === 'shoeR') return o.shoes;
@@ -713,8 +855,6 @@ export function drawParticlesAndFx(
     cx.fillStyle = p.col;
     if (p.shape === 'rect') {
       cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-      cx.fillStyle = 'rgba(255,255,255,0.3)';
-      cx.fillRect(-p.w / 2, -p.h / 2, p.w / 2, p.h);
     } else if (p.shape === 'tri') {
       cx.beginPath();
       cx.moveTo(-p.w / 2, p.h / 2);
@@ -726,25 +866,14 @@ export function drawParticlesAndFx(
       cx.fill(heartP(0, 0, p.w * 0.6));
     } else if (p.shape === 'star') {
       cx.fill(starP(0, 0, p.w * 0.6, p.w * 0.26, 5, -Math.PI / 2));
-    } else if (p.shape === 'flower') {
+    } else if (p.shape === 'flower' || p.shape === 'petal') {
       cx.fill(flowerP(0, 0, p.w * 0.55));
-      cx.fillStyle = PAL.gold;
-      cx.beginPath();
-      cx.arc(0, 0, p.w * 0.16, 0, Math.PI * 2);
-      cx.fill();
     } else if (p.shape === 'bird') {
       cx.beginPath();
       cx.moveTo(-p.w * 0.6, 4);
       cx.lineTo(p.w * 0.4, -3);
       cx.lineTo(p.w * 0.62, -10);
-      cx.lineTo(p.w * 0.5, 1);
       cx.lineTo(2, 9);
-      cx.closePath();
-      cx.fill();
-      cx.beginPath();
-      cx.moveTo(-2, -1);
-      cx.lineTo(5, -p.h * 0.9);
-      cx.lineTo(12, -2);
       cx.closePath();
       cx.fill();
     }
@@ -759,12 +888,6 @@ export function drawParticlesAndFx(
     cx.beginPath();
     cx.arc(r.x, r.y, lerp(20, 120, eoc(pr)), 0, Math.PI * 2);
     cx.stroke();
-    cx.globalAlpha = (1 - pr) * 0.4;
-    cx.strokeStyle = '#FFF6DC';
-    cx.lineWidth = 2;
-    cx.beginPath();
-    cx.arc(r.x, r.y, lerp(14, 96, eoc(pr)), 0, Math.PI * 2);
-    cx.stroke();
     cx.restore();
   }
   for (const s of sparks) {
@@ -776,10 +899,6 @@ export function drawParticlesAndFx(
     const sz = s.size * (0.6 + 0.6 * eob(clamp01(ps * 2)));
     cx.fillStyle = PAL.gold;
     cx.fill(starP(0, 0, sz, sz * 0.36, 4, -Math.PI / 2));
-    cx.fillStyle = '#FFF9E8';
-    cx.beginPath();
-    cx.arc(0, 0, sz * 0.2, 0, Math.PI * 2);
-    cx.fill();
     cx.restore();
   }
 }
@@ -791,23 +910,6 @@ export function drawRaysAndDust(
   amb: number,
   dust: DustBit[]
 ) {
-  cx.save();
-  const rg = cx.createRadialGradient(cw * 0.28, 120, 40, cw * 0.28, 120, 620);
-  rg.addColorStop(0, 'rgba(255,250,235,0.16)');
-  rg.addColorStop(1, 'rgba(255,250,235,0)');
-  cx.fillStyle = rg;
-  cx.fillRect(0, 0, cw, ch * 0.55);
-  cx.translate(cw * 0.14, -60);
-  cx.rotate(0.52 + Math.sin(amb * 0.25) * 0.02);
-  const bg = cx.createLinearGradient(0, 0, 0, 1500);
-  bg.addColorStop(0, 'rgba(255,250,235,0.12)');
-  bg.addColorStop(1, 'rgba(255,250,235,0)');
-  cx.fillStyle = bg;
-  cx.fillRect(-70, 0, 150, 1500);
-  cx.globalAlpha = 0.6;
-  cx.fillRect(130, 0, 90, 1400);
-  cx.restore();
-
   cx.save();
   for (let i = 0; i < dust.length; i++) {
     const d = dust[i];
@@ -822,36 +924,66 @@ export function drawRaysAndDust(
   cx.restore();
 }
 
-export function drawFinaleBanner(
+export function drawFinaleOverlay(
   cx: CanvasRenderingContext2D,
   SPR: SpriteBank,
   t: number,
   cw: number,
   ch: number,
-  scale: number
+  scale: number,
+  finaleStyle: AnimConfig['finaleStyle']
 ) {
   if (t < 52.2) return;
   const bp = ss(52.3, 53.1, t);
+
+  if (finaleStyle === 'polaroid') {
+    // Polaroid flash + frame around center stage!
+    const flash = Math.max(0, 1 - Math.abs(t - 52.6) * 2.5);
+    if (flash > 0) {
+      cx.save();
+      cx.fillStyle = `rgba(255,255,255,${flash * 0.75})`;
+      cx.fillRect(0, 0, cw, ch);
+      cx.restore();
+    }
+    const fw = cw * (cw > ch ? 0.44 : 0.84);
+    const fh = ch * (cw > ch ? 0.88 : 0.72);
+    const fx = (cw - fw) / 2;
+    const fy = (ch - fh) / 2 - (cw > ch ? 0 : 40);
+    cx.save();
+    cx.globalAlpha = bp;
+    cx.strokeStyle = '#FFFDF7';
+    cx.lineWidth = 34;
+    cx.strokeRect(fx, fy, fw, fh);
+    cx.fillStyle = '#FFFDF7';
+    cx.fillRect(fx - 17, fy + fh - 16, fw + 34, 72);
+    cx.fillStyle = PAL.ink;
+    cx.font = '600 42px Caveat, cursive';
+    cx.textAlign = 'center';
+    cx.fillText('Foto Polaroid · Look Perfeito Kirigami ♥', cw / 2, fy + fh + 32);
+    cx.restore();
+    return;
+  }
+
   const by = lerp(-240, scale < 0.8 ? 115 : 140, eob(bp));
   const sc = scale < 0.8 ? 0.78 : 1;
 
   cx.save();
   cx.translate(cw / 2, by);
   cx.scale(sc, sc);
-  drawSpr(cx, SPR.banner, 0, 0, { a: bp });
-  const x1 = -(SPR.letters1.length * 60) / 2 + 30;
-  for (let i = 0; i < SPR.letters1.length; i++) {
+  drawSpr(cx, SPR.body.banner, 0, 0, { a: bp });
+  const x1 = -(SPR.body.letters1.length * 60) / 2 + 30;
+  for (let i = 0; i < SPR.body.letters1.length; i++) {
     const lp = clamp01((t - 52.55 - i * 0.05) / 0.35);
     if (lp <= 0) continue;
     const s = eob(lp);
-    drawSpr(cx, SPR.letters1[i], x1 + i * 60, -42, { r: i % 2 ? 0.06 : -0.06, sx: s, sy: s, a: lp });
+    drawSpr(cx, SPR.body.letters1[i], x1 + i * 60, -42, { r: i % 2 ? 0.06 : -0.06, sx: s, sy: s, a: lp });
   }
-  const x2 = -(SPR.letters2.length * 90) / 2 + 45;
-  for (let i = 0; i < SPR.letters2.length; i++) {
+  const x2 = -(SPR.body.letters2.length * 90) / 2 + 45;
+  for (let i = 0; i < SPR.body.letters2.length; i++) {
     const lp = clamp01((t - 52.95 - i * 0.06) / 0.35);
     if (lp <= 0) continue;
     const s = eob(lp);
-    drawSpr(cx, SPR.letters2[i], x2 + i * 90, 46, { r: i % 2 ? -0.05 : 0.05, sx: s, sy: s, a: lp });
+    drawSpr(cx, SPR.body.letters2[i], x2 + i * 90, 46, { r: i % 2 ? -0.05 : 0.05, sx: s, sy: s, a: lp });
   }
   cx.restore();
 
@@ -864,7 +996,7 @@ export function drawFinaleBanner(
   for (let i = 0; i < 4; i++) {
     const op = ss(53.5 + i * 0.12, 54 + i * 0.12, t);
     if (op <= 0) continue;
-    drawSpr(cx, SPR.ornament, corners[i][0], corners[i][1], {
+    drawSpr(cx, SPR.body.ornament, corners[i][0], corners[i][1], {
       r: corners[i][2],
       sx: eob(op) * sc,
       sy: eob(op) * sc,
@@ -873,12 +1005,76 @@ export function drawFinaleBanner(
   }
 }
 
+export function drawSequenceBanner(
+  cx: CanvasRenderingContext2D,
+  t: number,
+  cw: number,
+  ch: number,
+  index: number,
+  total: number,
+  title: string
+) {
+  if (t > 4.4) return;
+  const enter = ss(0.15, 0.75, t);
+  const exit = 1 - ss(3.6, 4.3, t);
+  const alpha = enter * exit;
+  if (alpha <= 0.01) return;
+
+  const isWide = cw > ch;
+  const bw = isWide ? 620 : 720;
+  const bh = isWide ? 96 : 112;
+  const x = cw / 2;
+  const targetY = isWide ? 82 : 122;
+  const y = lerp(-110, targetY, eob(enter)) - (1 - exit) * 50;
+
+  cx.save();
+  cx.globalAlpha = alpha;
+  cx.translate(x, y);
+  cx.shadowColor = 'rgba(60, 38, 18, 0.28)';
+  cx.shadowBlur = 18;
+  cx.shadowOffsetY = 8;
+
+  const card = rr(-bw / 2, -bh / 2, bw, bh, 24);
+  cx.fillStyle = '#FFFBF2';
+  cx.fill(card);
+  cx.shadowColor = 'transparent';
+  cx.lineWidth = 4;
+  cx.strokeStyle = PAL.kraft;
+  cx.stroke(card);
+
+  cx.setLineDash([8, 6]);
+  cx.lineWidth = 2;
+  cx.strokeStyle = PAL.gold;
+  cx.stroke(rr(-bw / 2 + 10, -bh / 2 + 10, bw - 20, bh - 20, 16));
+  cx.setLineDash([]);
+
+  // Left sequence number tag in craft red
+  const tagW = isWide ? 132 : 148;
+  const tag = rr(-bw / 2 + 18, -bh / 2 + 18, tagW, bh - 36, 14);
+  cx.fillStyle = PAL.red;
+  cx.fill(tag);
+
+  cx.fillStyle = '#FFF8EE';
+  cx.font = `800 ${isWide ? 28 : 32}px "Baloo 2", Nunito, sans-serif`;
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillText(`${index + 1} / ${total}`, -bw / 2 + 18 + tagW / 2, 2);
+
+  cx.fillStyle = PAL.ink;
+  cx.font = `800 ${isWide ? 32 : 36}px "Baloo 2", Nunito, sans-serif`;
+  cx.textAlign = 'left';
+  const textX = -bw / 2 + 34 + tagW;
+  const cleanTitle = (title.trim() || `Boneca ${index + 1}`).slice(0, 26);
+  cx.fillText(cleanTitle, textX, 2);
+  cx.restore();
+}
+
 export function drawHairSelectionCards(
   cx: CanvasRenderingContext2D,
   SPR: SpriteBank,
   t: number,
   amb: number,
-  hairChoice: number,
+  outfit: Outfit,
   layout: LayoutMode
 ) {
   const cp = clamp01((t - 5.2) / 0.45);
@@ -890,20 +1086,22 @@ export function drawHairSelectionCards(
   const baseY = isWide ? 390 : 330;
   const cardScale = isWide ? 0.88 : 0.95;
 
+  const altColor = (outfit.hairColor + 1) % 8;
   for (let i = 0; i < 2; i++) {
     const x = xs[i];
     const y = baseY + Math.sin(amb * 1.4 + i * 2) * 8;
-    drawSpr(cx, SPR.card, x, y, {
+    drawSpr(cx, SPR.body.card, x, y, {
       r: i ? 0.05 : -0.05,
       sx: s * cardScale,
       sy: s * cardScale,
       a: Math.min(1, cp * 2) * out,
     });
+    const hs = SPR.getHair(i === 0 ? outfit.hairShape : (outfit.hairShape + 1) % 12, i === 0 ? outfit.hairColor : altColor);
     const ms = 0.24 * s * cardScale;
-    drawSpr(cx, i === 0 ? SPR.hairBack0 : SPR.hairBack1, x, y + 18 * s, { sx: ms, sy: ms, a: out });
-    drawSpr(cx, i === 0 ? SPR.hairFront0 : SPR.hairFront1, x, y + 18 * s, { sx: ms, sy: ms, a: out });
-    if (i === 1) drawSpr(cx, SPR.hairBun, x, y + 18 * s - 210 * ms, { sx: ms, sy: ms, a: out });
-    if (i === hairChoice && t > 5.9) {
+    drawSpr(cx, hs.back, x, y + 18 * s, { sx: ms, sy: ms, a: out });
+    drawSpr(cx, hs.front, x, y + 18 * s, { sx: ms, sy: ms, a: out });
+    if (hs.topExtra) drawSpr(cx, hs.topExtra, x, y + 18 * s - 210 * ms, { sx: ms, sy: ms, a: out });
+    if (i === 0 && t > 5.9) {
       cx.save();
       cx.globalAlpha = ss(5.9, 6.15, t) * out;
       cx.strokeStyle = PAL.gold;
@@ -920,75 +1118,72 @@ export function drawStageLeftRightWidgets(
   outfit: Outfit,
   t: number
 ) {
-  // Painel visual lateral exclusivo do modo YouTube Kids 16:9 (1920x1080)
-  // Mostra as peças já recortadas como mini-cartões de papel na mesa esquerda/direita
-  const cards: { x: number; y: number; spr: Sprite; label: string; active: boolean }[] = [
-    {
-      x: 1700,
-      y: 420,
-      spr: [SPR.top0, SPR.top1, SPR.top2, SPR.top3][outfit.top],
-      label: 'Blusa',
-      active: t >= WIN.top[1],
-    },
-    {
-      x: 1700,
-      y: 660,
-      spr: [SPR.bot0, SPR.bot1, SPR.bot2, SPR.bot3][outfit.bottom],
-      label: 'Saia / Calça',
-      active: t >= WIN.bottom[1],
-    },
-    {
-      x: 240,
-      y: 590,
-      spr: [SPR.shoe0, SPR.shoe1, SPR.shoe2, SPR.shoe3][outfit.shoes],
-      label: 'Sapatos',
-      active: t >= WIN.shoeL[1],
-    },
+  const cards: { x: number; y: number; spr: Sprite; active: boolean }[] = [
+    { x: 1700, y: 420, spr: SPR.tops[outfit.top].main, active: t >= WIN.top[1] },
+    { x: 1700, y: 660, spr: SPR.bots[outfit.bottom], active: t >= WIN.bottom[1] },
+    { x: 240, y: 590, spr: SPR.shoes[outfit.shoes], active: t >= WIN.shoeL[1] },
   ];
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
     cx.save();
     cx.globalAlpha = c.active ? 0.96 : 0.72;
-    drawSpr(cx, SPR.card, c.x, c.y, { r: i % 2 ? 0.05 : -0.05, sx: 0.65, sy: 0.65 });
+    drawSpr(cx, SPR.body.card, c.x, c.y, { r: i % 2 ? 0.05 : -0.05, sx: 0.65, sy: 0.65 });
     const sc = Math.min(96 / c.spr.w, 108 / c.spr.h);
     cx.translate(c.x, c.y - 6);
     cx.scale(sc, sc);
     cx.drawImage(c.spr.c, -c.spr.ax - c.spr.pad, -c.spr.ay - c.spr.pad);
     cx.restore();
-    if (c.active) {
-      cx.save();
-      cx.fillStyle = '#5FA383';
-      cx.beginPath();
-      cx.arc(c.x + 52, c.y - 72, 16, 0, Math.PI * 2);
-      cx.fill();
-      cx.strokeStyle = '#FFFDF7';
-      cx.lineWidth = 3;
-      cx.stroke();
-      cx.fillStyle = '#FFFDF7';
-      cx.font = '800 18px Nunito, sans-serif';
-      cx.textAlign = 'center';
-      cx.textBaseline = 'middle';
-      cx.fillText('✓', c.x + 52, c.y - 71);
-      cx.restore();
-    }
   }
 }
 
 export function drawEntering(
   cx: CanvasRenderingContext2D,
   SPR: SpriteBank,
+  outfit: Outfit,
   slot: SlotKey,
   idx: number,
   p: number,
   tgt: { p: { x: number; y: number }; r: number; m: number },
   scale: number,
-  layout: LayoutMode
+  layout: LayoutMode,
+  entryStyle: EntryAnimStyle = 'slide'
 ) {
   const e = eio(p);
-  const f = FROM[slot];
-  // Adapta pontos de origem fora da tela para 1920x1080 ou 1080x1920
+  const f = fromPoint(slot);
   const fx = layout === 'youtube16x9' ? (f.x / 1080) * 1920 : f.x;
   const fy = layout === 'youtube16x9' ? (f.y / 1920) * 1080 : f.y;
+
+  if (entryStyle === 'popup') {
+    // Desdobrar como cartão pop-up 3D no ponto alvo!
+    const unfold = clamp01((p - 0.08) / 0.85);
+    const sx = (0.85 + 0.15 * eob(unfold)) * scale;
+    const sy = Math.max(0.05, eob(unfold)) * scale;
+    const rot = tgt.r + Math.sin((1 - unfold) * Math.PI) * 0.14;
+    drawPieceGroup(cx, SPR, outfit, slot, idx, tgt.p.x, tgt.p.y, rot, sx * tgt.m, sy, clamp01(p * 4));
+    return;
+  }
+
+  if (entryStyle === 'scissor') {
+    // Tesoura recortando a peça no ar enquanto ela surge no destino!
+    const reveal = clamp01(p * 1.15);
+    const sy = (0.5 + 0.5 * eob(reveal)) * scale;
+    drawPieceGroup(cx, SPR, outfit, slot, idx, tgt.p.x, tgt.p.y, tgt.r, scale * tgt.m, sy, clamp01(p * 3));
+    if (p < 0.92) {
+      const ang = p * Math.PI * 3;
+      const sx = tgt.p.x + Math.cos(ang) * 90 * scale;
+      const syp = tgt.p.y + Math.sin(ang) * 70 * scale;
+      drawSpr(cx, SPR.body.scissorsTool, sx, syp, { r: ang + 0.6 + Math.sin(p * 34) * 0.25, sx: scale * 0.85, sy: scale * 0.85 });
+    }
+    return;
+  }
+
+  if (entryStyle === 'drop') {
+    const startY = -200;
+    const y = lerp(startY, tgt.p.y, eob(p));
+    drawPieceGroup(cx, SPR, outfit, slot, idx, tgt.p.x, y, tgt.r, scale * tgt.m, scale, clamp01(p * 4));
+    return;
+  }
+
   const cxp = (fx + tgt.p.x) / 2 - 90 * scale;
   const cyp = (fy + tgt.p.y) / 2 - 140 * scale;
   const x = (1 - e) * (1 - e) * fx + 2 * (1 - e) * e * cxp + e * e * tgt.p.x;
@@ -998,14 +1193,15 @@ export function drawEntering(
   const sy = (0.14 + 0.86 * eob(u)) * scale;
   const sx = (0.8 + 0.2 * e) * scale;
   const a = clamp01(p * 5);
-  if (p < 0.32) drawSpr(cx, SPR.packet, x, y, { r: rot, sx: scale, sy: scale, a: (1 - p / 0.32) * a });
+  if (p < 0.32) drawSpr(cx, SPR.body.packet, x, y, { r: rot, sx: scale, sy: scale, a: (1 - p / 0.32) * a });
   const pa = a * clamp01((p - 0.12) / 0.25);
-  if (pa > 0) drawPieceGroup(cx, SPR, slot, idx, x, y, rot, sx * tgt.m, sy, pa);
+  if (pa > 0) drawPieceGroup(cx, SPR, outfit, slot, idx, x, y, rot, sx * tgt.m, sy, pa);
 }
 
 export function drawExiting(
   cx: CanvasRenderingContext2D,
   SPR: SpriteBank,
+  outfit: Outfit,
   slot: SlotKey,
   idx: number,
   p: number,
@@ -1014,7 +1210,7 @@ export function drawExiting(
   layout: LayoutMode
 ) {
   const e = eic(p);
-  const f = FROM[slot];
+  const f = fromPoint(slot);
   const fx = layout === 'youtube16x9' ? (f.x / 1080) * 1920 : f.x;
   const fy = layout === 'youtube16x9' ? (f.y / 1920) * 1080 : f.y;
   const x = lerp(tgt.p.x, fx, e);
@@ -1022,12 +1218,13 @@ export function drawExiting(
   const rot = lerp(tgt.r, f.r, e);
   const sy = (1 - 0.85 * e) * scale;
   const a = 1 - ss(0.55, 1, p);
-  if (a > 0) drawPieceGroup(cx, SPR, slot, idx, x, y, rot, tgt.m * scale, sy, a);
+  if (a > 0) drawPieceGroup(cx, SPR, outfit, slot, idx, x, y, rot, tgt.m * scale, sy, a);
 }
 
 export function drawPieceGroup(
   cx: CanvasRenderingContext2D,
   SPR: SpriteBank,
+  outfit: Outfit,
   slot: SlotKey,
   idx: number,
   x: number,
@@ -1038,26 +1235,29 @@ export function drawPieceGroup(
   a: number
 ) {
   if (slot === 'hair') {
-    drawSpr(cx, idx === 0 ? SPR.hairBack0 : SPR.hairBack1, x, y, { r, sx, sy, a });
-    drawSpr(cx, idx === 0 ? SPR.hairFront0 : SPR.hairFront1, x, y, { r, sx, sy, a });
-    if (idx === 1) drawSpr(cx, SPR.hairBun, x, y - 210 * sy, { r, sx, sy, a });
+    const hs = SPR.getHair(idx, outfit.hairColor);
+    drawSpr(cx, hs.back, x, y, { r, sx, sy, a });
+    drawSpr(cx, hs.front, x, y, { r, sx, sy, a });
+    if (hs.topExtra) drawSpr(cx, hs.topExtra, x, y - 205 * sy, { r, sx, sy, a });
     return;
   }
-  const map: Record<string, Sprite> = {
-    top: [SPR.top0, SPR.top1, SPR.top2, SPR.top3][idx],
-    bottom: [SPR.bot0, SPR.bot1, SPR.bot2, SPR.bot3][idx],
-    shoeL: [SPR.shoe0, SPR.shoe1, SPR.shoe2, SPR.shoe3][idx],
-    shoeR: [SPR.shoe0, SPR.shoe1, SPR.shoe2, SPR.shoe3][idx],
-    hat: SPR.hat,
-    necklace: SPR.necklace,
-    boa: SPR.boa,
-    gloves: SPR.gloves,
-    fan: SPR.fan,
-    glasses: SPR.glasses,
-    parasol: SPR.parasol,
-  };
-  const s = map[slot];
-  if (s) drawSpr(cx, s, x, y, { r, sx, sy, a });
+  if (slot === 'top') {
+    const spr = SPR.tops[clamp(idx, 0, SPR.tops.length - 1)].main;
+    drawSpr(cx, spr, x, y, { r, sx, sy, a });
+    return;
+  }
+  if (slot === 'bottom') {
+    const spr = SPR.bots[clamp(idx, 0, SPR.bots.length - 1)];
+    drawSpr(cx, spr, x, y, { r, sx, sy, a });
+    return;
+  }
+  if (slot === 'shoeL' || slot === 'shoeR') {
+    const spr = SPR.shoes[clamp(idx, 0, SPR.shoes.length - 1)];
+    drawSpr(cx, spr, x, y, { r, sx, sy, a });
+    return;
+  }
+  const spr = SPR.acc[slot as AccKey];
+  if (spr) drawSpr(cx, spr, x, y, { r, sx, sy, a });
 }
 
 export function targetOf(P: DollPose, slot: SlotKey): { p: { x: number; y: number }; r: number; m: number } {
@@ -1067,10 +1267,28 @@ export function targetOf(P: DollPose, slot: SlotKey): { p: { x: number; y: numbe
   if (slot === 'shoeL') return { p: P.RW(P.legL.w.x, P.legL.w.y), r: P.sway + P.tAL + P.kAL, m: -1 };
   if (slot === 'shoeR') return { p: P.RW(P.legR.w.x, P.legR.w.y), r: P.sway + P.tAR + P.kAR, m: 1 };
   if (slot === 'hat') return { p: P.RW(0, -618), r: P.sway - 0.08, m: 1 };
+  if (slot === 'crown') return { p: P.RW(0, -648), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'earHeadband') return { p: P.RW(0, -610), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'giantBow') return { p: P.RW(0, -640), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'flowerCrown') return { p: P.RW(0, -600), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'mermaidStar') return { p: P.RW(-104, -578), r: P.sway - 0.2, m: 1 };
   if (slot === 'necklace') return { p: P.RW(0, -318), r: P.sway, m: 1 };
+  if (slot === 'scarf') return { p: P.RW(0, -310), r: P.sway, m: 1 };
   if (slot === 'boa') return { p: P.RW(0, -296), r: P.sway, m: 1 };
+  if (slot === 'wings') return { p: P.RW(0, -240), r: P.sway, m: 1 };
+  if (slot === 'heroCape') return { p: P.RW(0, -290), r: P.sway, m: 1 };
+  if (slot === 'backpack') return { p: P.RW(0, -250), r: P.sway, m: 1 };
+  if (slot === 'kitty') return { p: P.RW(-42, -135), r: P.sway, m: 1 };
+  if (slot === 'heartBag') return { p: P.RW(-110, -86), r: P.sway + 0.08, m: 1 };
   if (slot === 'gloves') return { p: P.RW(P.armR.e.x, P.armR.e.y), r: P.sway + P.aUR + P.aFR, m: 1 };
-  if (slot === 'fan') return { p: P.RW(P.armR.h.x, P.armR.h.y), r: P.sway - 0.55 + (P.aUR + P.aFR) * 0.3, m: 1 };
-  if (slot === 'glasses') return { p: P.RW(0, -490), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'fan' || slot === 'wand' || slot === 'mic') {
+    return { p: P.RW(P.armR.h.x, P.armR.h.y), r: P.sway + (P.aUR + P.aFR) * 0.4, m: 1 };
+  }
+  if (slot === 'bouquet' || slot === 'balloon') {
+    return { p: P.RW(P.armL.h.x, P.armL.h.y), r: P.sway, m: 1 };
+  }
+  if (slot === 'glasses' || slot === 'starGlasses' || slot === 'carnivalMask') {
+    return { p: P.RW(0, -490), r: P.sway + P.headTilt, m: 1 };
+  }
   return { p: P.RW(-268, -600), r: P.sway - 0.18, m: 1 };
 }

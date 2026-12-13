@@ -1,5 +1,6 @@
 import type { Outfit, ThumbnailConfig, ThumbPalette } from './types';
-import { PAL, SpriteBank, cutEdge, drawSpr, flowerP, heartP, patFor, rr, starP } from './paperCraft';
+import { PAL, cutEdge, drawSpr, flowerP, heartP, patFor, rr, starP } from './paperCraft';
+import type { SpriteBank } from './wardrobeSprites';
 import { computePose, renderDollCharacter } from './renderer';
 
 const PALETTES: Record<ThumbPalette, { c1: string; c2: string; accent: string; textFill1: string; textFill2: string }> = {
@@ -86,10 +87,23 @@ function renderDollToSticker(
   c.height = h;
   const ctx = c.getContext('2d')!;
 
-  // Pick expressive frame time: 49.4 for star pose, 19.2 for joyful wave, 56 for hop
   const t = poseMode === 'star' ? 49.4 : poseMode === 'wave' ? 19.2 : 53.5;
   const amb = poseMode === 'wave' ? 1.4 : 2.1;
-  const P = computePose(t, amb, 1, rootX, rootY, scale);
+  const P = computePose(
+    t,
+    amb,
+    1,
+    rootX,
+    rootY,
+    scale,
+    {
+      entryStyle: 'popup',
+      idleStyle: poseMode === 'star' ? 'breeze' : 'heart',
+      finaleStyle: 'banner',
+      pieceReactions: false,
+    },
+    0
+  );
   P.smile = 0.96;
   P.lid = 0;
 
@@ -494,13 +508,13 @@ export function renderHighCtrThumbnail(
 
   if (cfg.template === 'tutorial') {
     // Floating extra outfit piece cards
-    const sprTop = [SPR.top0, SPR.top1, SPR.top2, SPR.top3][outfit.top];
-    const sprBot = [SPR.bot0, SPR.bot1, SPR.bot2, SPR.bot3][outfit.bottom];
+    const sprTop = SPR.tops[outfit.top]?.main ?? SPR.tops[0].main;
+    const sprBot = SPR.bots[outfit.bottom] ?? SPR.bots[0];
     const p1 = isWide ? { x: 960, y: 740 } : { x: 185, y: 1220 };
     const p2 = isWide ? { x: 1750, y: 730 } : { x: 895, y: 1260 };
-    drawSpr(ctx, SPR.card, p1.x, p1.y, { r: -0.14, sx: 0.72, sy: 0.72 });
+    drawSpr(ctx, SPR.body.card, p1.x, p1.y, { r: -0.14, sx: 0.72, sy: 0.72 });
     drawSpr(ctx, sprTop, p1.x, p1.y - 68, { r: -0.14, sx: 0.38, sy: 0.38 });
-    drawSpr(ctx, SPR.card, p2.x, p2.y, { r: 0.12, sx: 0.72, sy: 0.72 });
+    drawSpr(ctx, SPR.body.card, p2.x, p2.y, { r: 0.12, sx: 0.72, sy: 0.72 });
     drawSpr(ctx, sprBot, p2.x, p2.y - 72, { r: 0.12, sx: 0.25, sy: 0.25 });
   }
 

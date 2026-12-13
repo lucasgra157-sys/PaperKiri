@@ -1,4 +1,5 @@
-import type { Sprite } from './types';
+import { HAIR_COLORS, SKIN_TONES } from './collections';
+import type { PaperPatternId, Sprite } from './types';
 
 export const PAL = {
   cream: '#FAF1E0',
@@ -138,6 +139,136 @@ export function paper(tc: CanvasRenderingContext2D, w: number, h: number, alpha 
     tc.fillStyle = pat;
     tc.fillRect(0, 0, w, h);
   }
+  tc.restore();
+}
+
+const patternTileCache = new Map<PaperPatternId, HTMLCanvasElement>();
+function getPatternTile(id: PaperPatternId): HTMLCanvasElement | null {
+  if (id === 'plain') return null;
+  const hit = patternTileCache.get(id);
+  if (hit) return hit;
+
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const tc = c.getContext('2d')!;
+
+  if (id === 'lace') {
+    tc.strokeStyle = 'rgba(255,255,255,0.68)';
+    tc.lineWidth = 2;
+    for (let x = 0; x <= 96; x += 24) {
+      for (let y = 0; y <= 96; y += 24) {
+        tc.beginPath();
+        tc.arc(x, y, 11, 0, Math.PI * 2);
+        tc.stroke();
+        tc.fillStyle = 'rgba(255,255,255,0.35)';
+        tc.beginPath();
+        tc.arc(x + 12, y + 12, 2.5, 0, Math.PI * 2);
+        tc.fill();
+      }
+    }
+  } else if (id === 'kraft') {
+    const rnd = mulberry(919);
+    for (let i = 0; i < 140; i++) {
+      tc.fillStyle = i % 2 ? 'rgba(130,85,40,0.16)' : 'rgba(255,236,205,0.18)';
+      tc.fillRect(rnd() * 96, rnd() * 96, 2 + rnd() * 4, 1.5);
+    }
+  } else if (id === 'metallic') {
+    const g = tc.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.35, 'rgba(255,248,210,0.42)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.62)');
+    g.addColorStop(0.65, 'rgba(227,179,76,0.28)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, 96, 96);
+  } else if (id === 'glitter') {
+    const rnd = mulberry(424);
+    for (let i = 0; i < 42; i++) {
+      const gx = rnd() * 96;
+      const gy = rnd() * 96;
+      const r = 1.4 + rnd() * 2.2;
+      tc.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.85)' : i % 3 === 1 ? 'rgba(255,232,140,0.7)' : 'rgba(255,190,220,0.6)';
+      tc.beginPath();
+      tc.arc(gx, gy, r, 0, Math.PI * 2);
+      tc.fill();
+    }
+  } else if (id === 'polka') {
+    tc.fillStyle = 'rgba(255,255,255,0.52)';
+    for (let y = 12; y < 96; y += 24) {
+      const off = (Math.floor(y / 24) % 2) * 12;
+      for (let x = 12; x < 96; x += 24) {
+        tc.beginPath();
+        tc.arc((x + off) % 96, y, 5.2, 0, Math.PI * 2);
+        tc.fill();
+      }
+    }
+  } else if (id === 'stripes') {
+    tc.fillStyle = 'rgba(255,255,255,0.34)';
+    for (let x = -48; x < 144; x += 18) {
+      tc.beginPath();
+      tc.moveTo(x, 0);
+      tc.lineTo(x + 8, 0);
+      tc.lineTo(x + 56, 96);
+      tc.lineTo(x + 48, 96);
+      tc.closePath();
+      tc.fill();
+    }
+  } else if (id === 'gingham') {
+    tc.fillStyle = 'rgba(255,255,255,0.28)';
+    for (let i = 0; i < 96; i += 24) {
+      tc.fillRect(i, 0, 12, 96);
+      tc.fillRect(0, i, 96, 12);
+    }
+  } else if (id === 'stars') {
+    tc.fillStyle = 'rgba(255,246,180,0.65)';
+    tc.fill(starP(24, 24, 7, 3, 5, -Math.PI / 2));
+    tc.fill(starP(72, 72, 7, 3, 5, -Math.PI / 2));
+    tc.fillStyle = 'rgba(255,255,255,0.55)';
+    tc.fill(starP(72, 24, 5, 2.2, 5, -Math.PI / 2));
+    tc.fill(starP(24, 72, 5, 2.2, 5, -Math.PI / 2));
+  } else if (id === 'flowers') {
+    tc.fillStyle = 'rgba(255,255,255,0.58)';
+    tc.fill(flowerP(24, 24, 9));
+    tc.fill(flowerP(72, 72, 9));
+    tc.fillStyle = 'rgba(227,179,76,0.75)';
+    tc.beginPath();
+    tc.arc(24, 24, 3, 0, Math.PI * 2);
+    tc.arc(72, 72, 3, 0, Math.PI * 2);
+    tc.fill();
+  } else if (id === 'hearts') {
+    tc.fillStyle = 'rgba(255,255,255,0.55)';
+    tc.fill(heartP(24, 24, 10));
+    tc.fill(heartP(72, 72, 10));
+    tc.fillStyle = 'rgba(217,72,75,0.32)';
+    tc.fill(heartP(72, 24, 8));
+    tc.fill(heartP(24, 72, 8));
+  } else if (id === 'rainbow') {
+    const g = tc.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, 'rgba(255,130,170,0.34)');
+    g.addColorStop(0.25, 'rgba(255,214,112,0.34)');
+    g.addColorStop(0.5, 'rgba(150,230,190,0.34)');
+    g.addColorStop(0.75, 'rgba(130,200,255,0.34)');
+    g.addColorStop(1, 'rgba(195,155,245,0.34)');
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, 96, 96);
+  }
+
+  patternTileCache.set(id, c);
+  return c;
+}
+
+export function applyPaperPattern(tc: CanvasRenderingContext2D, w: number, h: number, patternId: PaperPatternId) {
+  paper(tc, w, h, 0.52);
+  if (patternId === 'plain') return;
+  const tile = getPatternTile(patternId);
+  if (!tile) return;
+  const p = tc.createPattern(tile, 'repeat');
+  if (!p) return;
+  tc.save();
+  tc.globalCompositeOperation = 'source-atop';
+  tc.fillStyle = p;
+  tc.fillRect(0, 0, w, h);
   tc.restore();
 }
 
@@ -428,7 +559,7 @@ export function bow(tc: CanvasRenderingContext2D, x: number, y: number, s: numbe
   tc.fill();
 }
 
-function scallopBack(p: Path2D, x0: number, y0: number, x1: number, y1: number, n: number, depth: number) {
+export function scallopBack(p: Path2D, x0: number, y0: number, x1: number, y1: number, n: number, depth: number) {
   const step = (x1 - x0) / n;
   for (let i = 0; i < n; i++) {
     const xa = x0 + step * i;
@@ -437,12 +568,12 @@ function scallopBack(p: Path2D, x0: number, y0: number, x1: number, y1: number, 
   }
 }
 
-function p3scallop(p: Path2D, ax1: number, ay1: number, bx1: number, by1: number, n: number) {
+export function p3scallop(p: Path2D, ax1: number, ay1: number, bx1: number, by1: number, n: number) {
   p.lineTo(ax1, ay1);
   scallopBack(p, ax1, ay1, bx1, by1, n, 30);
 }
 
-export interface SpriteBank {
+export interface BodySpriteSet {
   head: Sprite;
   torso: Sprite;
   undTop: Sprite;
@@ -452,37 +583,11 @@ export interface SpriteBank {
   legU: Sprite;
   legL: Sprite;
   brad: Sprite;
-  hairBack0: Sprite;
-  hairFront0: Sprite;
-  hairBack1: Sprite;
-  hairFront1: Sprite;
-  hairBun: Sprite;
-  top0: Sprite;
-  top1: Sprite;
-  top2: Sprite;
-  top2Sleeve: Sprite;
-  top3: Sprite;
-  top3SleeveU: Sprite;
-  top3SleeveL: Sprite;
-  bot0: Sprite;
-  bot1: Sprite;
-  bot2: Sprite;
-  bot3: Sprite;
-  shoe0: Sprite;
-  shoe1: Sprite;
-  shoe2: Sprite;
-  shoe3: Sprite;
-  hat: Sprite;
-  necklace: Sprite;
-  boa: Sprite;
-  gloves: Sprite;
-  fan: Sprite;
-  glasses: Sprite;
-  parasol: Sprite;
   packet: Sprite;
   card: Sprite;
   banner: Sprite;
   ornament: Sprite;
+  scissorsTool: Sprite;
   letters1: Sprite[];
   letters2: Sprite[];
 }
@@ -512,16 +617,24 @@ function makeLetter(ch: string, size: number, bg: string): Sprite {
   );
 }
 
-export function buildAllSprites(): SpriteBank {
+const bodyCache = new Map<number, BodySpriteSet>();
+
+export function getBodySprites(skinTone = 1): BodySpriteSet {
+  const idx = clamp(skinTone, 0, SKIN_TONES.length - 1);
+  const hit = bodyCache.get(idx);
+  if (hit) return hit;
+
+  const skinCol = SKIN_TONES[idx].base;
+
   const head = bake(340, 380, 170, 196, (tc) => {
     const p = ell(170, 192, 148, 162);
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(p);
     paper(tc, 340, 380, 0.5);
     cutEdge(tc, p);
     tc.save();
     tc.clip(p);
-    tc.strokeStyle = 'rgba(255,255,255,0.35)';
+    tc.strokeStyle = 'rgba(255,255,255,0.32)';
     tc.lineWidth = 10;
     tc.beginPath();
     tc.arc(150, 180, 132, Math.PI * 1.05, Math.PI * 1.55);
@@ -535,7 +648,7 @@ export function buildAllSprites(): SpriteBank {
     tabAt(tc, 246, 318, 1);
     tabAt(tc, 54, 318, -1);
     const neck = rr(124, -8, 52, 62, 10);
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(neck);
     paper(tc, 300, 380, 0.5);
     cutEdge(tc, neck, { lw: 2.4 });
@@ -550,7 +663,7 @@ export function buildAllSprites(): SpriteBank {
     p.bezierCurveTo(84, 196, 48, 140, 52, 84);
     p.bezierCurveTo(90, 54, 150, 52, 124, 40);
     p.closePath();
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(p);
     paper(tc, 300, 380, 0.5);
     cutEdge(tc, p);
@@ -607,20 +720,18 @@ export function buildAllSprites(): SpriteBank {
     crease(tc, 115, 30, 115, 80, { w: 1.5 });
   });
 
-  // Braço superior: pivô (40,26) fica DENTRO do ombro; extremidade inferior vai até +164 (passando do cotovelo l1=150)
   const armU = bake(80, 210, 40, 26, (tc) => {
     const p = rr(18, 4, 44, 186, 22);
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(p);
     paper(tc, 80, 210, 0.5);
     cutEdge(tc, p, { lw: 2.6 });
     crease(tc, 22, 172, 58, 172, { w: 1.6 });
   });
 
-  // Antebraço + mão com pivô (44,18) exatamente no cotovelo; palma centrada em dy=176 (l2=140, l3=36)
   const armL = bake(88, 228, 44, 18, (tc) => {
     const f = rr(26, 2, 36, 158, 18);
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(f);
     const h = new Path2D();
     h.moveTo(24, 148);
@@ -638,7 +749,7 @@ export function buildAllSprites(): SpriteBank {
     th.quadraticCurveTo(80, 180, 70, 180);
     th.quadraticCurveTo(64, 176, 62, 168);
     th.closePath();
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(th);
     tc.fill(h);
     paper(tc, 88, 228, 0.5);
@@ -660,17 +771,16 @@ export function buildAllSprites(): SpriteBank {
     p.quadraticCurveTo(70, 316, 48, 316);
     p.quadraticCurveTo(26, 316, 24, 300);
     p.closePath();
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(p);
     paper(tc, 96, 330, 0.5);
     cutEdge(tc, p, { lw: 2.6 });
     crease(tc, 28, 300, 68, 300, { w: 1.6 });
   });
 
-  // Perna inferior + pé: joelho em (54,20), tornozelo em (54,290) -> l2=270, sola em y=334 (dy=+44 do tornozelo)
   const legL = bake(124, 354, 54, 20, (tc) => {
     const c = rr(32, 2, 44, 286, 22);
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(c);
     const f = new Path2D();
     f.moveTo(36, 276);
@@ -682,7 +792,7 @@ export function buildAllSprites(): SpriteBank {
     f.quadraticCurveTo(24, 334, 24, 316);
     f.quadraticCurveTo(24, 296, 32, 286);
     f.closePath();
-    tc.fillStyle = PAL.skin;
+    tc.fillStyle = skinCol;
     tc.fill(f);
     paper(tc, 124, 354, 0.5);
     cutEdge(tc, c, { lw: 2.6 });
@@ -698,1043 +808,9 @@ export function buildAllSprites(): SpriteBank {
     30,
     15,
     15,
-    (tc) => {
-      goldDot(tc, 15, 15, 11);
-    },
+    (tc) => goldDot(tc, 15, 15, 11),
     { pad: 16, blur: 6, dx: 3, dy: 5, sa: 0.3 }
   );
-
-  // Cabelos
-  const hairBack0 = bake(560, 760, 280, 200, (tc) => {
-    const p = new Path2D();
-    p.moveTo(280, 14);
-    p.bezierCurveTo(430, 30, 510, 140, 506, 300);
-    p.quadraticCurveTo(524, 400, 498, 470);
-    p.quadraticCurveTo(526, 560, 478, 620);
-    p.quadraticCurveTo(500, 690, 440, 716);
-    p.quadraticCurveTo(380, 742, 330, 712);
-    p.quadraticCurveTo(280, 748, 228, 712);
-    p.quadraticCurveTo(176, 744, 118, 714);
-    p.quadraticCurveTo(60, 688, 82, 618);
-    p.quadraticCurveTo(36, 558, 64, 468);
-    p.quadraticCurveTo(38, 398, 56, 298);
-    p.bezierCurveTo(52, 140, 130, 30, 280, 14);
-    p.closePath();
-    tc.fillStyle = PAL.brown;
-    tc.fill(p);
-    paper(tc, 560, 760, 0.6);
-    cutEdge(tc, p, { lw: 3.4 });
-    tc.save();
-    tc.clip(p);
-    tc.fillStyle = 'rgba(160,107,71,0.85)';
-    const rib = new Path2D();
-    rib.moveTo(120, 90);
-    rib.quadraticCurveTo(80, 300, 120, 520);
-    rib.quadraticCurveTo(140, 640, 110, 700);
-    rib.lineTo(160, 700);
-    rib.quadraticCurveTo(190, 560, 150, 380);
-    rib.quadraticCurveTo(130, 200, 170, 80);
-    rib.closePath();
-    tc.fill(rib);
-    const rib2 = new Path2D();
-    rib2.moveTo(420, 90);
-    rib2.quadraticCurveTo(470, 300, 430, 520);
-    rib2.quadraticCurveTo(410, 640, 445, 700);
-    rib2.lineTo(395, 700);
-    rib2.quadraticCurveTo(365, 560, 405, 380);
-    rib2.quadraticCurveTo(425, 200, 385, 80);
-    rib2.closePath();
-    tc.fill(rib2);
-    tc.restore();
-    for (let i = 0; i < 5; i++) {
-      const x0 = 140 + i * 70;
-      creaseCurve(
-        tc,
-        (c) => {
-          c.moveTo(x0, 120);
-          c.quadraticCurveTo(x0 - 30, 340, x0 + 16, 520);
-          c.quadraticCurveTo(x0 + 34, 620, x0 - 8, 690);
-        },
-        { dark: 'rgba(78,48,26,0.4)', light: 'rgba(226,180,140,0.35)', w: 2.4 }
-      );
-    }
-    punch(tc, ell(96, 330, 13, 20));
-    punch(tc, ell(468, 330, 13, 20));
-    punch(tc, ell(84, 520, 11, 16));
-    punch(tc, ell(482, 520, 11, 16));
-    punch(tc, ell(150, 640, 9, 13));
-    punch(tc, ell(414, 640, 9, 13));
-    punch(tc, ell(280, 700, 8, 8));
-  });
-
-  const hairFront0 = bake(400, 360, 200, 190, (tc) => {
-    const p = new Path2D();
-    p.moveTo(56, 170);
-    p.bezierCurveTo(40, 60, 120, 6, 200, 6);
-    p.bezierCurveTo(280, 6, 360, 60, 344, 170);
-    p.quadraticCurveTo(354, 240, 334, 320);
-    p.quadraticCurveTo(322, 338, 310, 322);
-    p.quadraticCurveTo(320, 240, 312, 178);
-    p.quadraticCurveTo(290, 198, 266, 168);
-    p.quadraticCurveTo(244, 200, 222, 168);
-    p.quadraticCurveTo(200, 198, 178, 168);
-    p.quadraticCurveTo(156, 200, 134, 168);
-    p.quadraticCurveTo(112, 196, 96, 174);
-    p.quadraticCurveTo(88, 240, 96, 322);
-    p.quadraticCurveTo(84, 338, 72, 320);
-    p.quadraticCurveTo(50, 240, 56, 170);
-    p.closePath();
-    tc.fillStyle = PAL.brown;
-    tc.fill(p);
-    paper(tc, 400, 360, 0.6);
-    cutEdge(tc, p, { lw: 3 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(150, 40);
-      c.quadraticCurveTo(130, 110, 140, 164);
-    }, { dark: 'rgba(78,48,26,0.4)', light: 'rgba(226,180,140,0.3)' });
-    creaseCurve(tc, (c) => {
-      c.moveTo(250, 40);
-      c.quadraticCurveTo(272, 110, 262, 164);
-    }, { dark: 'rgba(78,48,26,0.4)', light: 'rgba(226,180,140,0.3)' });
-    const band = new Path2D();
-    band.moveTo(74, 96);
-    band.quadraticCurveTo(200, 26, 326, 96);
-    band.lineTo(318, 120);
-    band.quadraticCurveTo(200, 52, 82, 120);
-    band.closePath();
-    tc.fillStyle = PAL.mint;
-    tc.fill(band);
-    cutEdge(tc, band, { lw: 2 });
-    punch(tc, ell(160, 72, 4, 4));
-    punch(tc, ell(200, 64, 4, 4));
-    punch(tc, ell(240, 72, 4, 4));
-    bow(tc, 96, 104, 17, PAL.pink, PAL.pinkD);
-  });
-
-  const hairBack1 = bake(460, 480, 230, 190, (tc) => {
-    const p = new Path2D();
-    p.moveTo(230, 8);
-    p.bezierCurveTo(360, 16, 420, 90, 416, 190);
-    p.quadraticCurveTo(436, 260, 404, 330);
-    p.quadraticCurveTo(430, 362, 394, 372);
-    p.quadraticCurveTo(350, 382, 330, 344);
-    p.quadraticCurveTo(290, 376, 230, 368);
-    p.quadraticCurveTo(170, 376, 130, 344);
-    p.quadraticCurveTo(110, 382, 66, 372);
-    p.quadraticCurveTo(30, 362, 56, 330);
-    p.quadraticCurveTo(24, 260, 44, 190);
-    p.bezierCurveTo(40, 90, 100, 16, 230, 8);
-    p.closePath();
-    tc.fillStyle = PAL.blonde;
-    tc.fill(p);
-    paper(tc, 460, 480, 0.6);
-    cutEdge(tc, p, { lw: 3.2 });
-    for (let i = 0; i < 4; i++) {
-      const x0 = 120 + i * 74;
-      creaseCurve(
-        tc,
-        (c) => {
-          c.moveTo(x0, 60);
-          c.quadraticCurveTo(x0 - 16, 190, x0 + 10, 330);
-        },
-        { dark: 'rgba(160,120,50,0.42)', light: 'rgba(255,240,200,0.4)', w: 2.2 }
-      );
-    }
-    punch(tc, ell(110, 300, 7, 10));
-    punch(tc, ell(350, 300, 7, 10));
-    punch(tc, ell(230, 330, 6, 8));
-    punch(tc, ell(66, 240, 6, 9));
-    punch(tc, ell(396, 240, 6, 9));
-  });
-
-  const hairBun = bake(260, 240, 130, 110, (tc) => {
-    const b = ell(130, 104, 86, 84);
-    tc.fillStyle = PAL.blonde;
-    tc.fill(b);
-    paper(tc, 260, 240, 0.6);
-    cutEdge(tc, b, { lw: 3 });
-    creaseCurve(tc, (c) => c.arc(130, 104, 56, 0.4, 4.6), {
-      dark: 'rgba(160,120,50,0.45)',
-      light: 'rgba(255,240,200,0.4)',
-    });
-    creaseCurve(tc, (c) => c.arc(130, 104, 30, 2.2, 6.2), {
-      dark: 'rgba(160,120,50,0.45)',
-      light: 'rgba(255,240,200,0.4)',
-    });
-    bow(tc, 130, 196, 52, PAL.red, PAL.redD);
-    const t1 = new Path2D();
-    t1.moveTo(120, 206);
-    t1.quadraticCurveTo(104, 228, 112, 238);
-    t1.lineTo(128, 232);
-    t1.closePath();
-    const t2 = new Path2D();
-    t2.moveTo(140, 206);
-    t2.quadraticCurveTo(156, 228, 148, 238);
-    t2.lineTo(132, 232);
-    t2.closePath();
-    tc.fillStyle = PAL.red;
-    tc.fill(t1);
-    tc.fill(t2);
-    cutEdge(tc, t1, { lw: 1.6 });
-    cutEdge(tc, t2, { lw: 1.6 });
-  });
-
-  const hairFront1 = bake(380, 240, 190, 170, (tc) => {
-    const p = new Path2D();
-    p.moveTo(44, 180);
-    p.bezierCurveTo(34, 60, 110, 6, 190, 6);
-    p.bezierCurveTo(272, 6, 346, 64, 336, 180);
-    p.quadraticCurveTo(302, 150, 258, 168);
-    p.quadraticCurveTo(206, 192, 152, 150);
-    p.quadraticCurveTo(112, 120, 70, 168);
-    p.quadraticCurveTo(54, 176, 44, 180);
-    p.closePath();
-    tc.fillStyle = PAL.blonde;
-    tc.fill(p);
-    paper(tc, 380, 240, 0.6);
-    cutEdge(tc, p, { lw: 3 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(120, 36);
-      c.quadraticCurveTo(180, 90, 250, 140);
-    }, { dark: 'rgba(160,120,50,0.42)', light: 'rgba(255,240,200,0.4)' });
-    creaseCurve(tc, (c) => {
-      c.moveTo(90, 60);
-      c.quadraticCurveTo(150, 110, 210, 150);
-    }, { dark: 'rgba(160,120,50,0.42)', light: 'rgba(255,240,200,0.4)' });
-    punch(tc, ell(300, 120, 5, 7));
-    punch(tc, ell(84, 120, 5, 7));
-    punch(tc, ell(200, 60, 4, 5));
-  });
-
-  // Blusas
-  const top0 = bake(340, 330, 170, 26, (tc) => {
-    tabAt(tc, 246, 200, 1);
-    tabAt(tc, 94, 200, -1);
-    const p = new Path2D();
-    p.moveTo(128, 14);
-    p.quadraticCurveTo(170, 54, 212, 14);
-    p.lineTo(256, 28);
-    p.quadraticCurveTo(318, 52, 322, 100);
-    p.quadraticCurveTo(296, 140, 262, 132);
-    p.quadraticCurveTo(250, 160, 246, 190);
-    p.quadraticCurveTo(240, 240, 256, 292);
-    p.quadraticCurveTo(226, 316, 196, 296);
-    p.quadraticCurveTo(170, 320, 144, 296);
-    p.quadraticCurveTo(114, 316, 84, 292);
-    p.quadraticCurveTo(100, 240, 94, 190);
-    p.quadraticCurveTo(90, 160, 78, 132);
-    p.quadraticCurveTo(44, 140, 18, 100);
-    p.quadraticCurveTo(22, 52, 84, 28);
-    p.closePath();
-    tc.fillStyle = PAL.white;
-    tc.fill(p);
-    paper(tc, 340, 330, 0.55);
-    cutEdge(tc, p);
-    creaseCurve(tc, (c) => {
-      c.moveTo(128, 16);
-      c.quadraticCurveTo(170, 56, 212, 16);
-    }, { w: 1.6 });
-    punch(tc, flowerP(130, 150, 16));
-    punch(tc, flowerP(210, 150, 16));
-    punch(tc, flowerP(170, 222, 18));
-    punch(tc, ell(110, 208, 15, 6));
-    punch(tc, ell(230, 208, 15, 6));
-    punch(tc, ell(146, 266, 14, 6));
-    punch(tc, ell(194, 266, 14, 6));
-    for (let i = 0; i < 6; i++) punch(tc, ell(110 + i * 24, 278, 4, 4));
-    crease(tc, 130, 70, 126, 282, { w: 1.4 });
-    crease(tc, 170, 80, 170, 286, { w: 1.4 });
-    crease(tc, 210, 70, 214, 282, { w: 1.4 });
-    bow(tc, 170, 58, 13, PAL.mint, PAL.mintD);
-  });
-
-  const top1 = bake(320, 320, 160, 24, (tc) => {
-    tabAt(tc, 244, 200, 1);
-    tabAt(tc, 76, 200, -1);
-    const p = new Path2D();
-    p.moveTo(128, 10);
-    p.lineTo(160, 120);
-    p.lineTo(192, 10);
-    p.lineTo(250, 26);
-    p.quadraticCurveTo(232, 90, 238, 140);
-    p.quadraticCurveTo(246, 170, 244, 200);
-    p.lineTo(250, 282);
-    p.lineTo(160, 308);
-    p.lineTo(70, 282);
-    p.lineTo(76, 200);
-    p.quadraticCurveTo(74, 170, 82, 140);
-    p.quadraticCurveTo(88, 90, 70, 26);
-    p.closePath();
-    tc.fillStyle = PAL.kraft;
-    tc.fill(p);
-    paper(tc, 320, 320, 0.6);
-    cutEdge(tc, p);
-    const lapL = new Path2D();
-    lapL.moveTo(128, 10);
-    lapL.lineTo(160, 120);
-    lapL.lineTo(112, 86);
-    lapL.closePath();
-    const lapR = new Path2D();
-    lapR.moveTo(192, 10);
-    lapR.lineTo(160, 120);
-    lapR.lineTo(208, 86);
-    lapR.closePath();
-    tc.fillStyle = 'rgba(168,127,76,0.9)';
-    tc.fill(lapL);
-    tc.fill(lapR);
-    cutEdge(tc, lapL, { lw: 2 });
-    cutEdge(tc, lapR, { lw: 2 });
-    crease(tc, 160, 124, 160, 300, { w: 1.8 });
-    goldDot(tc, 160, 152, 9);
-    goldDot(tc, 160, 198, 9);
-    goldDot(tc, 160, 244, 9);
-    tc.save();
-    tc.setLineDash([6, 5]);
-    tc.strokeStyle = 'rgba(96,64,32,0.5)';
-    tc.lineWidth = 2;
-    tc.stroke(rr(96, 224, 52, 34, 6));
-    tc.stroke(rr(172, 224, 52, 34, 6));
-    tc.restore();
-    crease(tc, 96, 232, 148, 232, { w: 1.5 });
-    crease(tc, 172, 232, 224, 232, { w: 1.5 });
-  });
-
-  const top2 = bake(300, 300, 150, 24, (tc) => {
-    tabAt(tc, 228, 180, 1);
-    tabAt(tc, 72, 180, -1);
-    const p = new Path2D();
-    p.moveTo(108, 12);
-    p.quadraticCurveTo(130, 46, 150, 32);
-    p.quadraticCurveTo(170, 46, 192, 12);
-    p.lineTo(240, 26);
-    p.quadraticCurveTo(264, 60, 258, 96);
-    p.quadraticCurveTo(244, 106, 232, 102);
-    p.quadraticCurveTo(226, 140, 228, 170);
-    p.quadraticCurveTo(232, 220, 240, 262);
-    p.quadraticCurveTo(210, 284, 180, 266);
-    p.quadraticCurveTo(150, 288, 120, 266);
-    p.quadraticCurveTo(90, 284, 60, 262);
-    p.quadraticCurveTo(68, 220, 72, 170);
-    p.quadraticCurveTo(74, 140, 68, 102);
-    p.quadraticCurveTo(56, 106, 42, 96);
-    p.quadraticCurveTo(36, 60, 60, 26);
-    p.closePath();
-    tc.fillStyle = PAL.pink;
-    tc.fill(p);
-    paper(tc, 300, 300, 0.55);
-    cutEdge(tc, p);
-    tc.save();
-    tc.strokeStyle = PAL.sky;
-    tc.lineWidth = 8;
-    tc.lineCap = 'round';
-    tc.beginPath();
-    tc.moveTo(64, 258);
-    tc.quadraticCurveTo(150, 286, 236, 258);
-    tc.stroke();
-    tc.restore();
-    crease(tc, 110, 60, 104, 250, { w: 1.4 });
-    crease(tc, 150, 70, 150, 254, { w: 1.4 });
-    crease(tc, 190, 60, 196, 250, { w: 1.4 });
-    bow(tc, 150, 36, 12, PAL.sky, PAL.skyD);
-  });
-
-  const top2Sleeve = bake(150, 150, 75, 24, (tc) => {
-    const p = new Path2D();
-    p.moveTo(30, 14);
-    p.quadraticCurveTo(75, -8, 120, 14);
-    p.quadraticCurveTo(150, 50, 128, 104);
-    p.quadraticCurveTo(100, 132, 75, 128);
-    p.quadraticCurveTo(50, 132, 22, 104);
-    p.quadraticCurveTo(0, 50, 30, 14);
-    p.closePath();
-    tc.fillStyle = PAL.pink;
-    tc.fill(p);
-    paper(tc, 150, 150, 0.55);
-    cutEdge(tc, p, { lw: 2.6 });
-    crease(tc, 52, 20, 44, 116, { w: 1.4 });
-    crease(tc, 75, 16, 75, 120, { w: 1.4 });
-    crease(tc, 98, 20, 106, 116, { w: 1.4 });
-    const cuff = rr(48, 112, 54, 20, 8);
-    tc.fillStyle = PAL.sky;
-    tc.fill(cuff);
-    cutEdge(tc, cuff, { lw: 2 });
-    punch(tc, ell(52, 96, 4, 4));
-    punch(tc, ell(75, 100, 4, 4));
-    punch(tc, ell(98, 96, 4, 4));
-  });
-
-  const top3 = bake(340, 340, 170, 26, (tc) => {
-    tabAt(tc, 252, 210, 1);
-    tabAt(tc, 88, 210, -1);
-    const collar = rr(120, -6, 100, 42, 10);
-    tc.fillStyle = PAL.navyD;
-    tc.fill(collar);
-    paper(tc, 340, 340, 0.5);
-    cutEdge(tc, collar, { lw: 2.4 });
-    const p = new Path2D();
-    p.moveTo(126, 26);
-    p.lineTo(214, 26);
-    p.lineTo(252, 36);
-    p.quadraticCurveTo(260, 140, 254, 220);
-    p.lineTo(252, 300);
-    p.quadraticCurveTo(170, 316, 88, 300);
-    p.lineTo(86, 220);
-    p.quadraticCurveTo(80, 140, 88, 36);
-    p.closePath();
-    tc.fillStyle = PAL.navy;
-    tc.fill(p);
-    paper(tc, 340, 340, 0.55);
-    cutEdge(tc, p);
-    const lapL = new Path2D();
-    lapL.moveTo(128, 28);
-    lapL.lineTo(170, 120);
-    lapL.lineTo(112, 92);
-    lapL.closePath();
-    const lapR = new Path2D();
-    lapR.moveTo(212, 28);
-    lapR.lineTo(170, 120);
-    lapR.lineTo(228, 92);
-    lapR.closePath();
-    tc.fillStyle = PAL.navyD;
-    tc.fill(lapL);
-    tc.fill(lapR);
-    cutEdge(tc, lapL, { lw: 2 });
-    cutEdge(tc, lapR, { lw: 2 });
-    crease(tc, 170, 124, 170, 298, { w: 2 });
-    punch(tc, starP(120, 180, 14, 6, 5, -Math.PI / 2));
-    punch(tc, starP(220, 180, 14, 6, 5, -Math.PI / 2));
-    punch(tc, starP(120, 252, 14, 6, 5, -Math.PI / 2));
-    punch(tc, starP(220, 252, 14, 6, 5, -Math.PI / 2));
-    tc.fillStyle = PAL.gold;
-    tc.fill(starP(170, 214, 11, 5, 5, -Math.PI / 2));
-    tc.save();
-    tc.setLineDash([4, 6]);
-    tc.strokeStyle = PAL.gold;
-    tc.lineWidth = 2.4;
-    tc.beginPath();
-    tc.moveTo(170, 130);
-    tc.lineTo(170, 296);
-    tc.stroke();
-    tc.restore();
-  });
-
-  // Manga da jaqueta dividida em superior + inferior para dobrar perfeitamente no cotovelo
-  const top3SleeveU = bake(110, 196, 55, 24, (tc) => {
-    const p = rr(27, 4, 56, 176, 26);
-    tc.fillStyle = PAL.navy;
-    tc.fill(p);
-    paper(tc, 110, 196, 0.55);
-    cutEdge(tc, p, { lw: 2.6 });
-    crease(tc, 55, 20, 55, 166, { w: 1.4 });
-    punch(tc, starP(55, 86, 9, 4, 5, -Math.PI / 2));
-  });
-
-  const top3SleeveL = bake(110, 172, 55, 18, (tc) => {
-    const p = rr(29, 2, 52, 148, 22);
-    tc.fillStyle = PAL.navy;
-    tc.fill(p);
-    paper(tc, 110, 172, 0.55);
-    cutEdge(tc, p, { lw: 2.6 });
-    const cuff = rr(29, 132, 52, 18, 8);
-    tc.fillStyle = PAL.gold;
-    tc.fill(cuff);
-    cutEdge(tc, cuff, { lw: 2 });
-    crease(tc, 55, 18, 55, 128, { w: 1.4 });
-  });
-
-  // Saias & Calças
-  const bot0 = bake(560, 600, 280, 24, (tc) => {
-    tabAt(tc, 350, 16, 1);
-    tabAt(tc, 210, 16, -1);
-    const p = new Path2D();
-    p.moveTo(210, 10);
-    p.lineTo(350, 10);
-    p.bezierCurveTo(368, 180, 470, 380, 505, 540);
-    p.quadraticCurveTo(455, 585, 405, 548);
-    p.quadraticCurveTo(355, 588, 305, 548);
-    p.quadraticCurveTo(255, 588, 205, 548);
-    p.quadraticCurveTo(155, 585, 105, 548);
-    p.quadraticCurveTo(75, 575, 55, 540);
-    p.bezierCurveTo(90, 380, 192, 180, 210, 10);
-    p.closePath();
-    tc.fillStyle = PAL.pink;
-    tc.fill(p);
-    paper(tc, 560, 600, 0.55);
-    cutEdge(tc, p, { lw: 3.2 });
-    const band = rr(206, 2, 148, 26, 10);
-    tc.fillStyle = PAL.gold;
-    tc.fill(band);
-    cutEdge(tc, band, { lw: 2.2 });
-    for (let i = 0; i < 6; i++) {
-      const xt = 224 + i * 22;
-      const xb = 90 + i * 76;
-      creaseCurve(
-        tc,
-        (c) => {
-          c.moveTo(xt, 36);
-          c.quadraticCurveTo((xt + xb) / 2 - 14, 300, xb, 528);
-        },
-        { dark: 'rgba(150,70,90,0.30)', light: 'rgba(255,235,240,0.5)', w: 2 }
-      );
-    }
-    const fx = [130, 205, 280, 355, 430];
-    for (let i = 0; i < 5; i++) punch(tc, flowerP(fx[i], 470, 15));
-    for (let i = 0; i < 4; i++) punch(tc, ell(168 + i * 75, 506, 5, 5));
-  });
-
-  const bot1 = bake(460, 720, 230, 24, (tc) => {
-    tabAt(tc, 302, 10, 1);
-    tabAt(tc, 158, 10, -1);
-    const L = new Path2D();
-    L.moveTo(160, 30);
-    L.lineTo(228, 30);
-    L.bezierCurveTo(226, 240, 222, 460, 218, 650);
-    L.quadraticCurveTo(146, 672, 74, 650);
-    L.bezierCurveTo(88, 460, 120, 240, 160, 30);
-    L.closePath();
-    const R = new Path2D();
-    R.moveTo(232, 30);
-    R.lineTo(300, 30);
-    R.bezierCurveTo(340, 240, 372, 460, 386, 650);
-    R.quadraticCurveTo(314, 672, 242, 650);
-    R.bezierCurveTo(238, 460, 234, 240, 232, 30);
-    R.closePath();
-    tc.fillStyle = PAL.sky;
-    tc.fill(L);
-    tc.fill(R);
-    paper(tc, 460, 720, 0.55);
-    cutEdge(tc, L, { lw: 3 });
-    cutEdge(tc, R, { lw: 3 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(148, 70);
-      c.quadraticCurveTo(140, 360, 144, 634);
-    }, { dark: 'rgba(60,90,130,0.35)', light: 'rgba(235,245,255,0.55)', w: 2 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(312, 70);
-      c.quadraticCurveTo(320, 360, 316, 634);
-    }, { dark: 'rgba(60,90,130,0.35)', light: 'rgba(235,245,255,0.55)', w: 2 });
-    const band = rr(156, -14, 148, 46, 10);
-    tc.fillStyle = PAL.skyD;
-    tc.fill(band);
-    paper(tc, 460, 720, 0.4);
-    cutEdge(tc, band, { lw: 2.4 });
-    goldDot(tc, 212, 8, 8);
-    goldDot(tc, 248, 8, 8);
-    crease(tc, 80, 644, 214, 648, { w: 1.6 });
-    crease(tc, 246, 648, 380, 644, { w: 1.6 });
-  });
-
-  const bot2 = bake(320, 240, 160, 22, (tc) => {
-    tabAt(tc, 236, 60, 1);
-    tabAt(tc, 84, 60, -1);
-    const p = new Path2D();
-    p.moveTo(88, 26);
-    p.lineTo(232, 26);
-    p.quadraticCurveTo(252, 90, 246, 150);
-    const xs = [246, 228, 210, 192, 174];
-    for (let i = 0; i < 4; i++) p.quadraticCurveTo((xs[i] + xs[i + 1]) / 2, 166, xs[i + 1], 150);
-    p.lineTo(160, 110);
-    p.lineTo(146, 150);
-    const xs2 = [146, 128, 110, 92, 74];
-    for (let i = 0; i < 4; i++) p.quadraticCurveTo((xs2[i] + xs2[i + 1]) / 2, 166, xs2[i + 1], 150);
-    p.quadraticCurveTo(68, 90, 88, 26);
-    p.closePath();
-    tc.fillStyle = '#E8D3B0';
-    tc.fill(p);
-    paper(tc, 320, 240, 0.6);
-    cutEdge(tc, p, { lw: 2.8 });
-    const band = rr(84, 4, 152, 24, 9);
-    tc.fillStyle = PAL.kraft;
-    tc.fill(band);
-    cutEdge(tc, band, { lw: 2 });
-    goldDot(tc, 160, 16, 7);
-    for (let i = 0; i < 5; i++) {
-      punch(tc, ell(88 + i * 14, 140, 4.4, 4.4));
-      punch(tc, ell(180 + i * 14, 140, 4.4, 4.4));
-    }
-    tc.save();
-    tc.setLineDash([6, 5]);
-    tc.strokeStyle = 'rgba(96,64,32,0.5)';
-    tc.lineWidth = 2;
-    tc.stroke(rr(100, 44, 44, 36, 8));
-    tc.stroke(rr(176, 44, 44, 36, 8));
-    tc.restore();
-    crease(tc, 160, 30, 160, 106, { w: 1.6 });
-  });
-
-  const bot3 = bake(520, 460, 260, 22, (tc) => {
-    tabAt(tc, 326, 16, 1);
-    tabAt(tc, 194, 16, -1);
-    const t3 = new Path2D();
-    t3.moveTo(120, 232);
-    t3.lineTo(400, 232);
-    p3scallop(t3, 420, 368, 100, 368, 5);
-    t3.lineTo(100, 368);
-    t3.quadraticCurveTo(96, 300, 120, 232);
-    t3.closePath();
-    tc.fillStyle = PAL.pink;
-    tc.fill(t3);
-    paper(tc, 520, 460, 0.55);
-    cutEdge(tc, t3, { lw: 3 });
-    foldShade(tc, 100, 232, 320, 30, false, 0.2);
-    const t2 = new Path2D();
-    t2.moveTo(150, 120);
-    t2.lineTo(370, 120);
-    t2.quadraticCurveTo(392, 180, 398, 240);
-    scallopBack(t2, 398, 240, 122, 240, 4, 26);
-    t2.quadraticCurveTo(128, 180, 150, 120);
-    t2.closePath();
-    tc.fillStyle = PAL.mint;
-    tc.fill(t2);
-    paper(tc, 520, 460, 0.5);
-    cutEdge(tc, t2, { lw: 3 });
-    punch(tc, starP(180, 200, 11, 5, 5, -Math.PI / 2));
-    punch(tc, starP(260, 206, 11, 5, 5, -Math.PI / 2));
-    punch(tc, starP(340, 200, 11, 5, 5, -Math.PI / 2));
-    foldShade(tc, 140, 120, 240, 26, false, 0.2);
-    const t1 = new Path2D();
-    t1.moveTo(196, 24);
-    t1.lineTo(324, 24);
-    t1.quadraticCurveTo(352, 80, 360, 128);
-    scallopBack(t1, 360, 128, 160, 128, 4, 24);
-    t1.quadraticCurveTo(168, 80, 196, 24);
-    t1.closePath();
-    tc.fillStyle = PAL.butter;
-    tc.fill(t1);
-    paper(tc, 520, 460, 0.5);
-    cutEdge(tc, t1, { lw: 3 });
-    const band = rr(190, 2, 140, 24, 10);
-    tc.fillStyle = PAL.red;
-    tc.fill(band);
-    cutEdge(tc, band, { lw: 2.2 });
-    for (let i = 0; i < 4; i++) crease(tc, 214 + i * 30, 34, 206 + i * 38, 116, { w: 1.4 });
-    for (let i = 0; i < 4; i++) crease(tc, 176 + i * 56, 132, 168 + i * 62, 228, { w: 1.4 });
-    for (let i = 0; i < 5; i++) crease(tc, 140 + i * 60, 244, 128 + i * 66, 356, { w: 1.4 });
-  });
-
-  // SAPATOS CALIBRADOS AO TORNOZELO (ax=54, cobrindo exatamente dx=-34..+64, dy=-16..+50)
-  const shoe0 = bake(160, 108, 54, 34, (tc) => {
-    const p = new Path2D();
-    p.moveTo(22, 14);
-    p.quadraticCurveTo(16, 44, 18, 66);
-    p.lineTo(20, 76);
-    p.quadraticCurveTo(44, 84, 76, 84);
-    p.lineTo(108, 82);
-    p.quadraticCurveTo(126, 76, 124, 56);
-    p.quadraticCurveTo(122, 38, 96, 30);
-    p.quadraticCurveTo(72, 22, 54, 32);
-    p.quadraticCurveTo(36, 36, 22, 14);
-    p.closePath();
-    tc.fillStyle = PAL.white;
-    tc.fill(p);
-    paper(tc, 160, 108, 0.5);
-    cutEdge(tc, p, { lw: 2.6 });
-    const sole = rr(20, 75, 102, 10, 5);
-    tc.fillStyle = '#E8D3B0';
-    tc.fill(sole);
-    cutEdge(tc, sole, { lw: 1.8 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(28, 34);
-      c.quadraticCurveTo(60, 52, 104, 42);
-    }, { w: 1.6 });
-    bow(tc, 98, 38, 13, PAL.red, PAL.redD);
-    punch(tc, ell(40, 54, 3, 3));
-    punch(tc, ell(56, 58, 3, 3));
-    punch(tc, ell(72, 60, 3, 3));
-  });
-
-  const shoe1 = bake(160, 270, 54, 196, (tc) => {
-    const p = new Path2D();
-    p.moveTo(26, 16);
-    p.lineTo(80, 16);
-    p.quadraticCurveTo(86, 106, 82, 194);
-    p.quadraticCurveTo(96, 210, 110, 218);
-    p.quadraticCurveTo(126, 226, 124, 240);
-    p.quadraticCurveTo(122, 248, 106, 250);
-    p.lineTo(24, 250);
-    p.quadraticCurveTo(16, 250, 16, 236);
-    p.quadraticCurveTo(16, 216, 22, 202);
-    p.quadraticCurveTo(20, 106, 26, 16);
-    p.closePath();
-    tc.fillStyle = PAL.kraft;
-    tc.fill(p);
-    paper(tc, 160, 270, 0.6);
-    cutEdge(tc, p, { lw: 2.8 });
-    const cuff = rr(22, 8, 62, 24, 8);
-    tc.fillStyle = PAL.kraftD;
-    tc.fill(cuff);
-    cutEdge(tc, cuff, { lw: 2 });
-    const sole = rr(16, 238, 110, 14, 6);
-    tc.fillStyle = PAL.kraftD;
-    tc.fill(sole);
-    cutEdge(tc, sole, { lw: 2 });
-    tc.save();
-    tc.setLineDash([7, 6]);
-    tc.strokeStyle = 'rgba(255,246,225,0.8)';
-    tc.lineWidth = 2;
-    tc.beginPath();
-    tc.moveTo(78, 38);
-    tc.quadraticCurveTo(82, 112, 78, 188);
-    tc.stroke();
-    tc.restore();
-    for (let i = 0; i < 3; i++) {
-      const y = 78 + i * 34;
-      crease(tc, 38, y, 68, y + 12, { w: 2, dark: 'rgba(255,246,225,0.75)', light: 'rgba(96,64,32,0.3)' });
-      crease(tc, 68, y, 38, y + 12, { w: 2, dark: 'rgba(255,246,225,0.75)', light: 'rgba(96,64,32,0.3)' });
-    }
-    creaseCurve(tc, (c) => {
-      c.moveTo(92, 222);
-      c.quadraticCurveTo(108, 218, 120, 232);
-    }, { w: 1.5 });
-  });
-
-  // Sandálias: sola abaixo do pé (dy=+40..+56), tiras envolvem peito do pé e tornozelo perfeitamente
-  const shoe2 = bake(160, 114, 54, 36, (tc) => {
-    const sole = rr(18, 76, 104, 16, 8);
-    tc.fillStyle = PAL.skyD;
-    tc.fill(sole);
-    paper(tc, 160, 114, 0.5);
-    cutEdge(tc, sole, { lw: 2.4 });
-    const strap = (x0: number, y0: number, x1: number, y1: number, w: number) => {
-      const dx = x1 - x0;
-      const dy = y1 - y0;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      const ang = Math.atan2(dy, dx);
-      tc.save();
-      tc.translate(x0, y0);
-      tc.rotate(ang);
-      const p = rr(0, -w / 2, len, w, w / 2);
-      tc.fillStyle = PAL.sky;
-      tc.fill(p);
-      cutEdge(tc, p, { lw: 1.8 });
-      tc.restore();
-    };
-    strap(26, 74, 82, 34, 13);
-    strap(48, 76, 104, 42, 13);
-    strap(74, 78, 116, 56, 12);
-    const ank = rr(28, 14, 50, 15, 7);
-    tc.fillStyle = PAL.sky;
-    tc.fill(ank);
-    cutEdge(tc, ank, { lw: 1.8 });
-    tc.strokeStyle = PAL.gold;
-    tc.lineWidth = 3.4;
-    tc.beginPath();
-    tc.arc(72, 21, 7, 0, Math.PI * 2);
-    tc.stroke();
-  });
-
-  // Bico estrela: envolve completamente o pé (dy=-18..+50)
-  const shoe3 = bake(176, 114, 54, 34, (tc) => {
-    const heel = rr(22, 68, 18, 16, 4);
-    tc.fillStyle = PAL.navyD;
-    tc.fill(heel);
-    cutEdge(tc, heel, { lw: 2 });
-    const p = new Path2D();
-    p.moveTo(22, 16);
-    p.quadraticCurveTo(16, 40, 20, 66);
-    p.quadraticCurveTo(22, 78, 36, 80);
-    p.lineTo(84, 82);
-    p.lineTo(150, 78);
-    p.quadraticCurveTo(158, 72, 148, 64);
-    p.lineTo(96, 48);
-    p.quadraticCurveTo(74, 36, 56, 34);
-    p.quadraticCurveTo(36, 36, 22, 16);
-    p.closePath();
-    tc.fillStyle = PAL.navy;
-    tc.fill(p);
-    paper(tc, 176, 114, 0.55);
-    cutEdge(tc, p, { lw: 2.6 });
-    tc.fillStyle = PAL.gold;
-    tc.fill(starP(116, 62, 9, 4, 5, -Math.PI / 2));
-    punch(tc, starP(70, 56, 7, 3, 5, -Math.PI / 2));
-    creaseCurve(tc, (c) => {
-      c.moveTo(26, 32);
-      c.quadraticCurveTo(54, 48, 92, 46);
-    }, { w: 1.5 });
-  });
-
-  // Acessórios
-  const hat = bake(420, 230, 210, 150, (tc) => {
-    const fe = new Path2D();
-    fe.moveTo(306, 112);
-    fe.quadraticCurveTo(352, 60, 370, 16);
-    fe.quadraticCurveTo(384, 52, 352, 96);
-    fe.quadraticCurveTo(332, 120, 306, 112);
-    fe.closePath();
-    tc.fillStyle = PAL.gold;
-    tc.fill(fe);
-    paper(tc, 420, 230, 0.5);
-    cutEdge(tc, fe, { lw: 2 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(310, 108);
-      c.quadraticCurveTo(346, 64, 368, 20);
-    }, { w: 1.6 });
-    for (let i = 0; i < 4; i++) punch(tc, ell(330 + i * 10, 86 - i * 16, 2.6, 7));
-    const brim = ell(210, 150, 200, 46);
-    tc.fillStyle = '#F6EBD6';
-    tc.fill(brim);
-    paper(tc, 420, 230, 0.55);
-    cutEdge(tc, brim, { lw: 3 });
-    tc.save();
-    tc.setLineDash([9, 8]);
-    tc.strokeStyle = 'rgba(168,127,76,0.6)';
-    tc.lineWidth = 2;
-    tc.stroke(ell(210, 150, 176, 34));
-    tc.restore();
-    const cr = new Path2D();
-    cr.moveTo(96, 148);
-    cr.quadraticCurveTo(100, 40, 210, 34);
-    cr.quadraticCurveTo(320, 40, 324, 148);
-    cr.quadraticCurveTo(210, 170, 96, 148);
-    cr.closePath();
-    tc.fillStyle = PAL.paper;
-    tc.fill(cr);
-    paper(tc, 420, 230, 0.5);
-    cutEdge(tc, cr, { lw: 2.8 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(150, 52);
-      c.quadraticCurveTo(146, 100, 150, 146);
-    }, { w: 1.5 });
-    creaseCurve(tc, (c) => {
-      c.moveTo(270, 52);
-      c.quadraticCurveTo(274, 100, 270, 146);
-    }, { w: 1.5 });
-    const band = new Path2D();
-    band.moveTo(98, 120);
-    band.quadraticCurveTo(210, 142, 322, 120);
-    band.lineTo(324, 146);
-    band.quadraticCurveTo(210, 168, 96, 146);
-    band.closePath();
-    tc.fillStyle = PAL.red;
-    tc.fill(band);
-    paper(tc, 420, 230, 0.4);
-    cutEdge(tc, band, { lw: 2.2 });
-    bow(tc, 296, 134, 20, PAL.red, PAL.redD);
-  });
-
-  const necklace = bake(260, 140, 130, 16, (tc) => {
-    const qp = (t: number) => {
-      const x = (1 - t) * (1 - t) * 24 + 2 * (1 - t) * t * 130 + t * t * 236;
-      const y = (1 - t) * (1 - t) * 14 + 2 * (1 - t) * t * 120 + t * t * 14;
-      return [x, y];
-    };
-    for (let i = 0; i <= 10; i++) {
-      const pt = qp(i / 10);
-      goldDot(tc, pt[0], pt[1], 6, false);
-    }
-    const pd = new Path2D();
-    pd.moveTo(130, 88);
-    pd.quadraticCurveTo(154, 104, 130, 130);
-    pd.quadraticCurveTo(106, 104, 130, 88);
-    pd.closePath();
-    tc.fillStyle = PAL.red;
-    tc.fill(pd);
-    paper(tc, 260, 140, 0.45);
-    cutEdge(tc, pd, { lw: 2.2 });
-    punch(tc, ell(130, 110, 6, 6));
-    goldDot(tc, 130, 86, 5, false);
-  });
-
-  const boa = bake(460, 260, 230, 20, (tc) => {
-    tc.save();
-    tc.strokeStyle = 'rgba(229,143,166,0.55)';
-    tc.lineWidth = 18;
-    tc.lineCap = 'round';
-    tc.beginPath();
-    tc.moveTo(28, 16);
-    tc.quadraticCurveTo(230, 230, 432, 16);
-    tc.stroke();
-    tc.restore();
-    const cols = [PAL.pink, PAL.gold, PAL.white, PAL.pinkD];
-    const rnd = mulberry(777);
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      const x = (1 - t) * (1 - t) * 28 + 2 * (1 - t) * t * 230 + t * t * 432;
-      const y = (1 - t) * (1 - t) * 16 + 2 * (1 - t) * t * 212 + t * t * 16;
-      const dx = 2 * (1 - t) * (230 - 28) + 2 * t * (432 - 230);
-      const dy = 2 * (1 - t) * (212 - 16) + 2 * t * (16 - 212);
-      const ang = Math.atan2(dy, dx) + Math.PI / 2 + (rnd() - 0.5) * 0.5;
-      tc.save();
-      tc.translate(x, y);
-      tc.rotate(ang);
-      const p = rr(-8, -6, 16, 54 + rnd() * 14, 8);
-      tc.fillStyle = cols[i % 4];
-      tc.fill(p);
-      cutEdge(tc, p, { lw: 1.6 });
-      crease(tc, 0, 0, 0, 44, { w: 1.2 });
-      tc.restore();
-    }
-    paper(tc, 460, 260, 0.45);
-  });
-
-  // Luvas: âncora (44,18) igual a armL para encaixar exatamente sem sobra de pele!
-  const gloves = bake(88, 228, 44, 18, (tc) => {
-    const f = rr(22, 0, 44, 160, 21);
-    tc.fillStyle = PAL.white;
-    tc.fill(f);
-    const h = new Path2D();
-    h.moveTo(20, 148);
-    h.bezierCurveTo(9, 168, 11, 194, 28, 210);
-    h.quadraticCurveTo(44, 218, 60, 210);
-    h.bezierCurveTo(74, 194, 76, 170, 67, 150);
-    h.quadraticCurveTo(64, 145, 60, 148);
-    h.closePath();
-    const th = ell(72, 168, 10, 13);
-    tc.fillStyle = PAL.white;
-    tc.fill(th);
-    tc.fill(h);
-    paper(tc, 88, 228, 0.5);
-    cutEdge(tc, f, { lw: 2.4 });
-    cutEdge(tc, h, { lw: 2.4 });
-    cutEdge(tc, th, { lw: 2 });
-    const cuff = new Path2D();
-    cuff.moveTo(20, 10);
-    cuff.quadraticCurveTo(31, 22, 42, 10);
-    cuff.quadraticCurveTo(53, 22, 66, 10);
-    cuff.lineTo(66, 0);
-    cuff.lineTo(20, 0);
-    cuff.closePath();
-    tc.fillStyle = PAL.pink;
-    tc.fill(cuff);
-    cutEdge(tc, cuff, { lw: 1.6 });
-    punch(tc, ell(36, 170, 3.4, 3.4));
-    punch(tc, ell(46, 174, 3.4, 3.4));
-    punch(tc, ell(56, 170, 3.4, 3.4));
-    bow(tc, 44, 32, 10, PAL.red, PAL.redD);
-    crease(tc, 33, 192, 36, 206, { w: 1.3 });
-    crease(tc, 45, 194, 46, 209, { w: 1.3 });
-    crease(tc, 57, 192, 58, 205, { w: 1.3 });
-  });
-
-  const fan = bake(300, 220, 150, 200, (tc) => {
-    const n = 12;
-    const a0 = -Math.PI * 0.88;
-    const a1 = -Math.PI * 0.12;
-    const R = 170;
-    const cols = [PAL.mint, PAL.white, PAL.mintD, PAL.white];
-    for (let i = 0; i < n; i++) {
-      const aa = a0 + ((a1 - a0) * i) / n;
-      const ab = a0 + ((a1 - a0) * (i + 1)) / n;
-      const p = new Path2D();
-      p.moveTo(150, 200);
-      p.lineTo(150 + Math.cos(aa) * R, 200 + Math.sin(aa) * R);
-      p.arc(150, 200, R, aa, ab);
-      p.closePath();
-      tc.fillStyle = cols[i % 4];
-      tc.fill(p);
-      crease(tc, 150, 200, 150 + Math.cos(aa) * R, 200 + Math.sin(aa) * R, { w: 1.4 });
-    }
-    const out = new Path2D();
-    out.moveTo(150, 200);
-    out.lineTo(150 + Math.cos(a0) * R, 200 + Math.sin(a0) * R);
-    out.arc(150, 200, R, a0, a1);
-    out.closePath();
-    paper(tc, 300, 220, 0.5);
-    cutEdge(tc, out, { lw: 2.6 });
-    for (let i = 0; i < 8; i++) {
-      const am = a0 + ((a1 - a0) * (i + 0.5)) / 8;
-      punch(tc, ell(150 + Math.cos(am) * 120, 200 + Math.sin(am) * 120, 5, 5));
-    }
-    tc.strokeStyle = PAL.goldD;
-    tc.lineWidth = 5;
-    tc.lineCap = 'round';
-    tc.beginPath();
-    tc.moveTo(150, 200);
-    tc.lineTo(150 + Math.cos(a0) * R, 200 + Math.sin(a0) * R);
-    tc.stroke();
-    tc.beginPath();
-    tc.moveTo(150, 200);
-    tc.lineTo(150 + Math.cos(a1) * R, 200 + Math.sin(a1) * R);
-    tc.stroke();
-    goldDot(tc, 150, 200, 10);
-  });
-
-  const glasses = bake(300, 110, 150, 55, (tc) => {
-    tc.fillStyle = 'rgba(255,253,247,0.20)';
-    tc.beginPath();
-    tc.arc(94, 55, 42, 0, Math.PI * 2);
-    tc.fill();
-    tc.beginPath();
-    tc.arc(206, 55, 42, 0, Math.PI * 2);
-    tc.fill();
-    tc.strokeStyle = PAL.navy;
-    tc.lineWidth = 6;
-    tc.lineCap = 'round';
-    tc.beginPath();
-    tc.arc(94, 55, 44, 0, Math.PI * 2);
-    tc.stroke();
-    tc.beginPath();
-    tc.arc(206, 55, 44, 0, Math.PI * 2);
-    tc.stroke();
-    tc.beginPath();
-    tc.moveTo(138, 50);
-    tc.quadraticCurveTo(150, 40, 162, 50);
-    tc.stroke();
-    tc.beginPath();
-    tc.moveTo(50, 50);
-    tc.lineTo(12, 42);
-    tc.stroke();
-    tc.beginPath();
-    tc.moveTo(250, 50);
-    tc.lineTo(288, 42);
-    tc.stroke();
-    tc.strokeStyle = 'rgba(255,255,255,0.65)';
-    tc.lineWidth = 3;
-    tc.beginPath();
-    tc.moveTo(72, 72);
-    tc.lineTo(88, 44);
-    tc.stroke();
-    tc.beginPath();
-    tc.moveTo(184, 72);
-    tc.lineTo(200, 44);
-    tc.stroke();
-    tc.fillStyle = PAL.gold;
-    tc.fill(starP(56, 24, 7, 3, 5, -Math.PI / 2));
-    tc.fill(starP(244, 24, 7, 3, 5, -Math.PI / 2));
-  });
-
-  const parasol = bake(500, 360, 250, 330, (tc) => {
-    const n = 6;
-    const x0 = 10;
-    const x1 = 490;
-    const yb = 300;
-    const apex: [number, number] = [250, 26];
-    const cols = [PAL.red, PAL.white];
-    for (let i = 0; i < n; i++) {
-      const xa = x0 + ((x1 - x0) * i) / n;
-      const xb = x0 + ((x1 - x0) * (i + 1)) / n;
-      const p = new Path2D();
-      p.moveTo(apex[0], apex[1]);
-      p.quadraticCurveTo(xa + (xb - xa) * 0.1, yb - 140, xa, yb);
-      p.quadraticCurveTo((xa + xb) / 2, yb + 34, xb, yb);
-      p.quadraticCurveTo(xb - (xb - xa) * 0.1, yb - 140, apex[0], apex[1]);
-      p.closePath();
-      tc.fillStyle = cols[i % 2];
-      tc.fill(p);
-      cutEdge(tc, p, { lw: 2 });
-      crease(tc, apex[0], apex[1], xa, yb, { w: 1.6 });
-    }
-    const whole = new Path2D();
-    whole.moveTo(apex[0], apex[1]);
-    whole.quadraticCurveTo(x0 + 10, yb - 150, x0, yb);
-    for (let i = 0; i < n; i++) {
-      const xa2 = x0 + ((x1 - x0) * i) / n;
-      const xb2 = x0 + ((x1 - x0) * (i + 1)) / n;
-      whole.quadraticCurveTo((xa2 + xb2) / 2, yb + 34, xb2, yb);
-    }
-    whole.quadraticCurveTo(x1 - 10, yb - 150, apex[0], apex[1]);
-    whole.closePath();
-    paper(tc, 500, 360, 0.5);
-    cutEdge(tc, whole, { lw: 3 });
-    for (let i = 0; i < n; i++) {
-      const am = x0 + ((x1 - x0) * (i + 0.5)) / n;
-      punch(tc, ell(am, yb - 60, 4.4, 4.4));
-    }
-    const tip = rr(246, 0, 8, 30, 4);
-    tc.fillStyle = PAL.goldD;
-    tc.fill(tip);
-    goldDot(tc, 250, 10, 8, false);
-  });
 
   const packet = bake(
     180,
@@ -1836,13 +912,40 @@ export function buildAllSprites(): SpriteBank {
     { pad: 30, blur: 10, dx: 5, dy: 8, sa: 0.25 }
   );
 
-  const cols = [PAL.pink, PAL.butter, PAL.mint, PAL.sky, PAL.white];
-  const t1 = 'Look Perfeito';
-  const t2 = 'Kirigami!';
-  const letters1 = Array.from(t1).map((ch, i) => makeLetter(ch, 58, cols[i % 5]));
-  const letters2 = Array.from(t2).map((ch, i) => makeLetter(ch, 88, cols[(i + 2) % 5]));
+  const scissorsTool = bake(220, 120, 90, 60, (tc) => {
+    const b1 = new Path2D();
+    b1.moveTo(90, 60);
+    b1.lineTo(212, 34);
+    b1.quadraticCurveTo(220, 42, 210, 50);
+    b1.lineTo(94, 68);
+    b1.closePath();
+    const b2 = new Path2D();
+    b2.moveTo(90, 60);
+    b2.lineTo(212, 86);
+    b2.quadraticCurveTo(220, 78, 210, 70);
+    b2.lineTo(94, 52);
+    b2.closePath();
+    tc.fillStyle = '#CAD4E3';
+    tc.fill(b1);
+    tc.fill(b2);
+    cutEdge(tc, b1, { lw: 2 });
+    cutEdge(tc, b2, { lw: 2 });
+    tc.lineWidth = 11;
+    tc.strokeStyle = PAL.red;
+    tc.beginPath();
+    tc.ellipse(52, 38, 22, 16, 0.4, 0, Math.PI * 2);
+    tc.stroke();
+    tc.beginPath();
+    tc.ellipse(52, 82, 22, 16, -0.4, 0, Math.PI * 2);
+    tc.stroke();
+    goldDot(tc, 94, 60, 7, false);
+  });
 
-  return {
+  const cols = [PAL.pink, PAL.butter, PAL.mint, PAL.sky, PAL.white];
+  const letters1 = Array.from('Look Perfeito').map((ch, i) => makeLetter(ch, 58, cols[i % 5]));
+  const letters2 = Array.from('Kirigami!').map((ch, i) => makeLetter(ch, 88, cols[(i + 2) % 5]));
+
+  const set: BodySpriteSet = {
     head,
     torso,
     undTop,
@@ -1852,38 +955,341 @@ export function buildAllSprites(): SpriteBank {
     legU,
     legL,
     brad,
-    hairBack0,
-    hairFront0,
-    hairBack1,
-    hairFront1,
-    hairBun,
-    top0,
-    top1,
-    top2,
-    top2Sleeve,
-    top3,
-    top3SleeveU,
-    top3SleeveL,
-    bot0,
-    bot1,
-    bot2,
-    bot3,
-    shoe0,
-    shoe1,
-    shoe2,
-    shoe3,
-    hat,
-    necklace,
-    boa,
-    gloves,
-    fan,
-    glasses,
-    parasol,
     packet,
     card,
     banner,
     ornament,
+    scissorsTool,
     letters1,
     letters2,
   };
+  bodyCache.set(idx, set);
+  return set;
+}
+
+export interface HairSpriteSet {
+  back: Sprite;
+  front: Sprite;
+  topExtra?: Sprite; // bun / double buns / crown braids rendered at head top (-700)
+}
+
+function hairFill(tc: CanvasRenderingContext2D, colorIdx: number, w: number, h: number): string | CanvasGradient {
+  const cdef = HAIR_COLORS[clamp(colorIdx, 0, HAIR_COLORS.length - 1)];
+  if (!cdef.rainbow) return cdef.main;
+  const g = tc.createLinearGradient(0, 0, w, h * 0.85);
+  g.addColorStop(0, '#FF6B9D');
+  g.addColorStop(0.22, '#FFB347');
+  g.addColorStop(0.42, '#FFE066');
+  g.addColorStop(0.62, '#7ED9B0');
+  g.addColorStop(0.8, '#6EC5FF');
+  g.addColorStop(1, '#B88BFF');
+  return g;
+}
+
+const hairCache = new Map<string, HairSpriteSet>();
+
+export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSet {
+  const s = clamp(shapeIdx, 0, 11);
+  const c = clamp(colorIdx, 0, 7);
+  const key = `${s}-${c}`;
+  const hit = hairCache.get(key);
+  if (hit) return hit;
+
+  const cdef = HAIR_COLORS[c];
+
+  // Back hair per shape (anchored at head center: 280, 200 on 560x760 canvas or tailored)
+  const back = bake(560, 780, 280, 200, (tc) => {
+    const fill = hairFill(tc, c, 560, 780);
+    const p = new Path2D();
+
+    if (s === 0 || s === 10) {
+      // 0: Ondas Longas, 10: Franja Fofa (camadas médias)
+      const botY = s === 10 ? 530 : 716;
+      p.moveTo(280, 14);
+      p.bezierCurveTo(430, 30, 510, 140, 506, 300);
+      p.quadraticCurveTo(524, 400, 498, Math.min(470, botY - 80));
+      p.quadraticCurveTo(510, botY - 30, 440, botY);
+      p.quadraticCurveTo(380, botY + 24, 330, botY - 4);
+      p.quadraticCurveTo(280, botY + 28, 228, botY - 4);
+      p.quadraticCurveTo(176, botY + 24, 118, botY);
+      p.quadraticCurveTo(50, botY - 30, 64, Math.min(470, botY - 80));
+      p.quadraticCurveTo(38, 398, 56, 298);
+      p.bezierCurveTo(52, 140, 130, 30, 280, 14);
+      p.closePath();
+    } else if (s === 1 || s === 4 || s === 11) {
+      // 1: Coque + Laço, 4: Coque Duplo, 11: Coroa Trança
+      const botY = s === 11 ? 580 : 370;
+      p.moveTo(280, 16);
+      p.bezierCurveTo(410, 26, 466, 98, 460, 210);
+      p.quadraticCurveTo(476, 290, 446, botY);
+      p.quadraticCurveTo(360, botY + 36, 280, botY + 12);
+      p.quadraticCurveTo(200, botY + 36, 114, botY);
+      p.quadraticCurveTo(84, 290, 100, 210);
+      p.bezierCurveTo(94, 98, 150, 26, 280, 16);
+      p.closePath();
+    } else if (s === 2) {
+      // 2: Cacheado Volumoso (scalloped ringlets)
+      p.moveTo(280, 12);
+      for (let i = 0; i <= 14; i++) {
+        const a = -Math.PI * 0.5 + (i / 14) * Math.PI * 2;
+        const rx = i >= 4 && i <= 10 ? 228 : 206;
+        const ry = i >= 4 && i <= 10 ? 310 : 185;
+        const rBump = i % 2 === 0 ? 28 : 0;
+        const x = 280 + Math.cos(a) * (rx + rBump);
+        const y = 260 + Math.sin(a) * (ry + rBump);
+        if (i === 0) p.moveTo(x, y);
+        else p.quadraticCurveTo(x + Math.cos(a - 0.2) * 32, y + Math.sin(a - 0.2) * 32, x, y);
+      }
+      p.closePath();
+    } else if (s === 3) {
+      // 3: Black Power (big sculptural scalloped crown)
+      const cx0 = 280;
+      const cy0 = 195;
+      const puffs = 18;
+      for (let i = 0; i < puffs; i++) {
+        const a0 = (i / puffs) * Math.PI * 2;
+        const a1 = ((i + 1) / puffs) * Math.PI * 2;
+        const am = (a0 + a1) / 2;
+        const x0 = cx0 + Math.cos(a0) * 238;
+        const y0 = cy0 + Math.sin(a0) * 214;
+        const xm = cx0 + Math.cos(am) * 272;
+        const ym = cy0 + Math.sin(am) * 246;
+        const x1 = cx0 + Math.cos(a1) * 238;
+        const y1 = cy0 + Math.sin(a1) * 214;
+        if (i === 0) p.moveTo(x0, y0);
+        p.quadraticCurveTo(xm, ym, x1, y1);
+      }
+      p.closePath();
+    } else if (s === 5) {
+      // 5: Tranças Longas
+      p.moveTo(100, 140);
+      p.bezierCurveTo(100, 20, 460, 20, 460, 140);
+      p.quadraticCurveTo(465, 290, 420, 340);
+      p.lineTo(140, 340);
+      p.quadraticCurveTo(95, 290, 100, 140);
+      p.closePath();
+      // Left braid & Right braid
+      for (let side = -1; side <= 1; side += 2) {
+        const bx = 280 + side * 144;
+        for (let k = 0; k < 7; k++) {
+          const by = 290 + k * 60;
+          const sz = 36 - k * 2.4;
+          p.moveTo(bx + sz, by);
+          p.ellipse(bx, by, sz, 34, side * 0.08, 0, Math.PI * 2);
+        }
+      }
+    } else if (s === 6) {
+      // 6: Maria-chiquinha
+      p.moveTo(108, 170);
+      p.bezierCurveTo(108, 22, 452, 22, 452, 170);
+      p.quadraticCurveTo(450, 310, 280, 326);
+      p.quadraticCurveTo(110, 310, 108, 170);
+      p.closePath();
+      for (let side = -1; side <= 1; side += 2) {
+        const tail = new Path2D();
+        tail.moveTo(280 + side * 130, 150);
+        tail.bezierCurveTo(280 + side * 255, 160, 280 + side * 270, 360, 280 + side * 238, 520);
+        tail.quadraticCurveTo(280 + side * 194, 546, 280 + side * 150, 500);
+        tail.bezierCurveTo(280 + side * 170, 370, 280 + side * 150, 250, 280 + side * 124, 184);
+        tail.closePath();
+        p.addPath(tail);
+      }
+    } else if (s === 7) {
+      // 7: Sereia Ondulado (extra long flowing waves)
+      p.moveTo(280, 10);
+      p.bezierCurveTo(440, 24, 524, 150, 520, 320);
+      p.bezierCurveTo(540, 480, 490, 620, 515, 740);
+      p.quadraticCurveTo(440, 772, 370, 744);
+      p.quadraticCurveTo(280, 778, 190, 744);
+      p.quadraticCurveTo(120, 772, 45, 740);
+      p.bezierCurveTo(70, 620, 20, 480, 40, 320);
+      p.bezierCurveTo(36, 150, 120, 24, 280, 10);
+      p.closePath();
+    } else if (s === 8) {
+      // 8: Chanel Reto (bob)
+      p.moveTo(280, 12);
+      p.bezierCurveTo(426, 20, 484, 110, 474, 260);
+      p.quadraticCurveTo(476, 362, 424, 392);
+      p.quadraticCurveTo(280, 408, 136, 392);
+      p.quadraticCurveTo(84, 362, 86, 260);
+      p.bezierCurveTo(76, 110, 134, 20, 280, 12);
+      p.closePath();
+    } else if (s === 9) {
+      // 9: Rabo de Cavalo Alto (head + sweeping high ponytail on right)
+      p.moveTo(106, 170);
+      p.bezierCurveTo(106, 22, 454, 22, 454, 170);
+      p.quadraticCurveTo(446, 304, 280, 320);
+      p.quadraticCurveTo(114, 304, 106, 170);
+      p.closePath();
+      const tail = new Path2D();
+      tail.moveTo(330, 52);
+      tail.bezierCurveTo(490, 10, 540, 210, 496, 420);
+      tail.quadraticCurveTo(516, 560, 444, 620);
+      tail.quadraticCurveTo(396, 560, 410, 430);
+      tail.bezierCurveTo(424, 290, 390, 150, 316, 86);
+      tail.closePath();
+      p.addPath(tail);
+    }
+
+    tc.fillStyle = fill;
+    tc.fill(p);
+    paper(tc, 560, 780, 0.58);
+    cutEdge(tc, p, { lw: 3.4 });
+
+    // Subtle creases & highlights inside hair
+    for (let i = 0; i < 4; i++) {
+      const x0 = 156 + i * 82;
+      creaseCurve(
+        tc,
+        (cc) => {
+          cc.moveTo(x0, 90);
+          cc.quadraticCurveTo(x0 - 18, 220, x0 + 12, s === 7 ? 640 : 340);
+        },
+        { dark: cdef.dark, light: 'rgba(255,255,255,0.22)', w: 2 }
+      );
+    }
+
+    // Hair ribbons for braids / pigtails / ponytail
+    if (s === 5) {
+      bow(tc, 136, 650, 20, PAL.pink, PAL.pinkD);
+      bow(tc, 424, 650, 20, PAL.pink, PAL.pinkD);
+    } else if (s === 6) {
+      bow(tc, 136, 154, 24, PAL.red, PAL.redD);
+      bow(tc, 424, 154, 24, PAL.red, PAL.redD);
+    } else if (s === 9) {
+      bow(tc, 336, 68, 26, PAL.pink, PAL.pinkD);
+    }
+  });
+
+  // Front hair & bangs
+  const front = bake(400, 360, 200, 190, (tc) => {
+    const fill = hairFill(tc, c, 400, 360);
+    const p = new Path2D();
+
+    if (s === 3) {
+      // Black power rounded frame at forehead
+      p.moveTo(42, 190);
+      p.bezierCurveTo(30, 54, 118, 8, 200, 8);
+      p.bezierCurveTo(282, 8, 370, 54, 358, 190);
+      p.quadraticCurveTo(324, 148, 280, 138);
+      p.quadraticCurveTo(240, 120, 200, 132);
+      p.quadraticCurveTo(160, 120, 120, 138);
+      p.quadraticCurveTo(76, 148, 42, 190);
+      p.closePath();
+    } else if (s === 8 || s === 10) {
+      // Straight full bangs (Chanel / Franja fofa)
+      p.moveTo(52, 188);
+      p.bezierCurveTo(42, 62, 116, 8, 200, 8);
+      p.bezierCurveTo(284, 8, 358, 62, 348, 188);
+      p.quadraticCurveTo(318, 224, 308, 268);
+      p.lineTo(294, 174);
+      p.lineTo(106, 174);
+      p.lineTo(92, 268);
+      p.quadraticCurveTo(82, 224, 52, 188);
+      p.closePath();
+    } else if (s === 1 || s === 4 || s === 9 || s === 11) {
+      // Sleek parted bangs
+      p.moveTo(46, 186);
+      p.bezierCurveTo(36, 62, 116, 8, 200, 8);
+      p.bezierCurveTo(284, 8, 364, 62, 354, 186);
+      p.quadraticCurveTo(314, 152, 268, 172);
+      p.quadraticCurveTo(212, 194, 160, 152);
+      p.quadraticCurveTo(116, 126, 74, 172);
+      p.closePath();
+    } else {
+      // Wavy parted bangs + side locks
+      p.moveTo(56, 170);
+      p.bezierCurveTo(40, 60, 120, 6, 200, 6);
+      p.bezierCurveTo(280, 6, 360, 60, 344, 170);
+      p.quadraticCurveTo(354, 240, 334, 320);
+      p.quadraticCurveTo(322, 338, 310, 322);
+      p.quadraticCurveTo(320, 240, 312, 178);
+      p.quadraticCurveTo(290, 198, 266, 168);
+      p.quadraticCurveTo(244, 200, 222, 168);
+      p.quadraticCurveTo(200, 198, 178, 168);
+      p.quadraticCurveTo(156, 200, 134, 168);
+      p.quadraticCurveTo(112, 196, 96, 174);
+      p.quadraticCurveTo(88, 240, 96, 322);
+      p.quadraticCurveTo(84, 338, 72, 320);
+      p.quadraticCurveTo(50, 240, 56, 170);
+      p.closePath();
+    }
+
+    tc.fillStyle = fill;
+    tc.fill(p);
+    paper(tc, 400, 360, 0.58);
+    cutEdge(tc, p, { lw: 3 });
+
+    creaseCurve(tc, (cc) => {
+      cc.moveTo(148, 36);
+      cc.quadraticCurveTo(126, 108, 140, 160);
+    }, { dark: cdef.dark, light: 'rgba(255,255,255,0.24)' });
+    creaseCurve(tc, (cc) => {
+      cc.moveTo(252, 36);
+      cc.quadraticCurveTo(274, 108, 260, 160);
+    }, { dark: cdef.dark, light: 'rgba(255,255,255,0.24)' });
+
+    if (s === 0) {
+      const band = new Path2D();
+      band.moveTo(74, 96);
+      band.quadraticCurveTo(200, 26, 326, 96);
+      band.lineTo(318, 120);
+      band.quadraticCurveTo(200, 52, 82, 120);
+      band.closePath();
+      tc.fillStyle = PAL.mint;
+      tc.fill(band);
+      cutEdge(tc, band, { lw: 2 });
+      bow(tc, 96, 104, 17, PAL.pink, PAL.pinkD);
+    } else if (s === 10) {
+      // Cute hair clips
+      tc.fillStyle = PAL.gold;
+      tc.fill(starP(116, 126, 11, 5, 5, -Math.PI / 2));
+      tc.fillStyle = PAL.pink;
+      tc.fill(heartP(288, 128, 12));
+    }
+  });
+
+  // Top extra (coque / coque duplo / coroa de trança)
+  let topExtra: Sprite | undefined;
+  if (s === 1) {
+    topExtra = bake(260, 240, 130, 110, (tc) => {
+      const b = ell(130, 104, 86, 84);
+      tc.fillStyle = hairFill(tc, c, 260, 240);
+      tc.fill(b);
+      paper(tc, 260, 240, 0.58);
+      cutEdge(tc, b, { lw: 3 });
+      creaseCurve(tc, (cc) => cc.arc(130, 104, 54, 0.4, 4.6), { dark: cdef.dark, light: 'rgba(255,255,255,0.25)' });
+      bow(tc, 130, 196, 52, PAL.red, PAL.redD);
+    });
+  } else if (s === 4) {
+    topExtra = bake(360, 200, 180, 120, (tc) => {
+      const fill = hairFill(tc, c, 360, 200);
+      for (const bx of [82, 278]) {
+        const b = ell(bx, 90, 62, 60);
+        tc.fillStyle = fill;
+        tc.fill(b);
+        cutEdge(tc, b, { lw: 2.8 });
+        creaseCurve(tc, (cc) => cc.arc(bx, 90, 36, 0.5, 4.5), { dark: cdef.dark, light: 'rgba(255,255,255,0.22)' });
+        bow(tc, bx, 146, 24, PAL.pink, PAL.pinkD);
+      }
+      paper(tc, 360, 200, 0.52);
+    });
+  } else if (s === 11) {
+    topExtra = bake(320, 120, 160, 60, (tc) => {
+      const fill = hairFill(tc, c, 320, 120);
+      for (let i = 0; i < 9; i++) {
+        const x = 44 + i * 29;
+        const y = 76 - Math.sin((i / 8) * Math.PI) * 32;
+        const seg = ell(x, y, 22, 17);
+        tc.fillStyle = fill;
+        tc.fill(seg);
+        cutEdge(tc, seg, { lw: 2 });
+      }
+      paper(tc, 320, 120, 0.5);
+    });
+  }
+
+  const out: HairSpriteSet = { back, front, topExtra };
+  hairCache.set(key, out);
+  return out;
 }

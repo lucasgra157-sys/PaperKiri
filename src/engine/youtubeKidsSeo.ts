@@ -1,6 +1,17 @@
+import {
+  ACC_KEYS,
+  ACC_META,
+  BG_NAMES,
+  BOTTOM_NAMES,
+  HAIR_COLORS,
+  HAIR_SHAPES,
+  PAPER_PATTERNS,
+  SHOE_NAMES,
+  TOP_NAMES,
+} from './collections';
 import { STAGES } from './renderer';
 import { fmtTime } from './exporter';
-import type { AccKey, LayoutMode, Outfit } from './types';
+import type { LayoutMode, Outfit } from './types';
 
 export type SeoPresetId = 'transform' | 'diy' | 'story' | 'challenge' | 'shorts';
 
@@ -50,21 +61,6 @@ export const SEO_PRESETS: SeoPresetMeta[] = [
   },
 ];
 
-const HAIR_NAMES = ['Ondas longas castanhas', 'Coque loiro com laço'];
-const TOP_NAMES = ['Blusa vazada florida', 'Colete kraft artesanal', 'Blusa bufante rosa', 'Jaqueta azul de estrelas'];
-const BOTTOM_NAMES = ['Saia longa rosa', 'Calça pantalona azul', 'Shorts kraft com renda', 'Saia em camadas'];
-const SHOE_NAMES = ['Sapatilhas vermelhas', 'Botas kraft', 'Sandálias azuis', 'Sapatos de estrela'];
-const BG_NAMES = ['Mesa de Artesanato', 'Diorama de Papel', 'Caderno de Kirigami'];
-const ACC_LABELS: Record<AccKey, string> = {
-  hat: 'chapéu',
-  necklace: 'colar dourado',
-  boa: 'boá fofinho',
-  gloves: 'luvas',
-  fan: 'leque',
-  glasses: 'óculos',
-  parasol: 'sombrinha',
-};
-
 export interface BuiltSeoPackage {
   titles: string[];
   thumbHeadline: string;
@@ -88,14 +84,15 @@ export function buildYouTubeKidsSeo(params: {
   const doll = dollName.trim() || 'Boneca Kirigami';
   const channel = channelName.trim() || 'Ateliê Kirigami Kids';
 
-  const hair = HAIR_NAMES[outfit.hair] ?? HAIR_NAMES[0];
+  const hairShape = HAIR_SHAPES[outfit.hairShape] ?? HAIR_SHAPES[0];
+  const hairColor = HAIR_COLORS[outfit.hairColor]?.name ?? HAIR_COLORS[0].name;
+  const hair = `${hairShape} (${hairColor})`;
   const top = TOP_NAMES[outfit.top] ?? TOP_NAMES[0];
   const bottom = BOTTOM_NAMES[outfit.bottom] ?? BOTTOM_NAMES[0];
   const shoes = SHOE_NAMES[outfit.shoes] ?? SHOE_NAMES[0];
-  const scenario = BG_NAMES[bgIdx] ?? BG_NAMES[0];
-  const activeAcc = (Object.keys(outfit.acc) as AccKey[])
-    .filter((k) => outfit.acc[k])
-    .map((k) => ACC_LABELS[k]);
+  const scenario = BG_NAMES[bgIdx]?.name ?? BG_NAMES[0].name;
+  const patternName = PAPER_PATTERNS.find((p) => p.id === outfit.paperPattern)?.name ?? 'Liso Craft';
+  const activeAcc = ACC_KEYS.filter((k) => outfit.acc[k]).map((k) => ACC_META[k].label.toLowerCase());
 
   const accSummary = activeAcc.length > 0 ? activeAcc.join(', ') : 'acessórios secretos';
   const isShorts = layoutMode === 'shorts9x16' || presetId === 'shorts';
@@ -190,6 +187,7 @@ export function buildYouTubeKidsSeo(params: {
     `- Roupa: ${top} e ${bottom}`,
     `- Calçado: ${shoes}`,
     `- Acessórios: ${accSummary}`,
+    `- Papel & Textura: ${patternName}`,
     `- Cenário: ${scenario}`,
     chaptersText,
     '',

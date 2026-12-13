@@ -4,7 +4,9 @@ import {
   Download,
   Film,
   Image as ImageIcon,
+  Layers,
   Music,
+  Palette,
   Pause,
   Play,
   RotateCcw,
@@ -17,22 +19,28 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  Wand2,
 } from 'lucide-react';
 import { StudioAudio } from './engine/audio';
-import { bakeBackgrounds } from './engine/backgrounds';
-import { fmtTime, pickMime } from './engine/exporter';
-import {
-  PAL,
-  SpriteBank,
-  buildAllSprites,
-  clamp,
-  clamp01,
-  eio,
-  mulberry,
-  thumbOf,
-} from './engine/paperCraft';
+import { clearBackgroundCaches, getBackgroundCanvas, getBackgroundThumb } from './engine/backgrounds';
 import {
   ACC_KEYS,
+  ACC_META,
+  BG_NAMES,
+  BOTTOM_NAMES,
+  COLLECTIONS,
+  EXPRESSIONS,
+  HAIR_COLORS,
+  HAIR_PRESETS,
+  HAIR_SHAPES,
+  PAPER_PATTERNS,
+  SHOE_NAMES,
+  SKIN_TONES,
+  TOP_NAMES,
+} from './engine/collections';
+import { fmtTime, pickMime } from './engine/exporter';
+import { PAL, clamp, clamp01, eio, mulberry, thumbOf } from './engine/paperCraft';
+import {
   DustBit,
   Particle,
   Ring,
@@ -45,10 +53,11 @@ import {
   createDust,
   drawEntering,
   drawExiting,
-  drawFinaleBanner,
+  drawFinaleOverlay,
   drawHairSelectionCards,
   drawParticlesAndFx,
   drawRaysAndDust,
+  drawSequenceBanner,
   drawStageLeftRightWidgets,
   randOutfit,
   renderDollCharacter,
@@ -57,20 +66,32 @@ import {
   stageMetrics,
   targetOf,
 } from './engine/renderer';
+import { drawSceneLiveEffects } from './engine/sceneLiveEffects';
+import { SequenceBuilderPanel } from './components/SequenceBuilderPanel';
 import { YouTubeKidsSeoPanel } from './components/YouTubeKidsSeoPanel';
 import { renderHighCtrThumbnail } from './engine/thumbnailGenerator';
-import type {
-  AccKey,
-  LayoutMode,
-  Outfit,
-  SlotKey,
-  ThumbPalette,
-  ThumbPose,
-  ThumbTemplate,
-  ThumbnailConfig,
+import { SpriteBank, buildSpriteBank } from './engine/wardrobeSprites';
+import {
+  MAX_SEQUENCE_ITEMS,
+  type AccKey,
+  type AnimConfig,
+  type DollSequenceItem,
+  type EntryAnimStyle,
+  type EpisodeCollection,
+  type FinaleAnimStyle,
+  type IdleAnimStyle,
+  type LayoutMode,
+  type Outfit,
+  type SlotKey,
+  type ThumbPalette,
+  type ThumbPose,
+  type ThumbTemplate,
+  type ThumbnailConfig,
 } from './engine/types';
 
-type StudioTab = 'timeline' | 'wardrobe' | 'thumbnail' | 'seo' | 'export';
+type StudioTab = 'timeline' | 'wardrobe' | 'sequences' | 'thumbnail' | 'seo' | 'export';
+type TimelineSubTab = 'player' | 'scenes' | 'animations';
+type WardrobeSubTab = 'collections' | 'clothes' | 'hair' | 'acc';
 
 interface SwapAnim {
   slot: SlotKey;
@@ -88,23 +109,6 @@ interface BgFade {
   dur: number;
 }
 
-const NAMES = {
-  hair: ['Ondas longas', 'Coque + laço'],
-  top: ['Vazada florida', 'Colete kraft', 'Bufante rosa', 'Jaqueta estrelas'],
-  bottom: ['Saia longa', 'Pantalona', 'Shorts renda', 'Saia camadas'],
-  shoes: ['Sapatilhas', 'Botas kraft', 'Sandálias', 'Bico estrela'],
-  acc: {
-    hat: 'Chapéu',
-    necklace: 'Colar',
-    boa: 'Boá',
-    gloves: 'Luvas',
-    fan: 'Leque',
-    glasses: 'Óculos',
-    parasol: 'Sombrinha',
-  } as Record<AccKey, string>,
-  bg: ['Mesa de Artesanato', 'Diorama de Papel', 'Caderno de Kirigami'],
-};
-
 const THUMB_PRESETS = [
   { label: 'Transformação!', headline: 'TRANSFORMAÇÃO!', subline: 'DO PAPEL PARA O LOOK REAL!', badge: 'ANTES vs DEPOIS' },
   { label: 'Boneca Mágica', headline: 'BONECA DE PAPEL MÁGICA!', subline: 'VESTINDO LOOK DE PRINCESA', badge: 'DIY KIDS' },
@@ -112,29 +116,83 @@ const THUMB_PRESETS = [
   { label: 'Super Look', headline: 'NOVO LOOK INCRÍVEL!', subline: 'RECORTA E MONTA PASSO A PASSO', badge: 'NOVO VÍDEO!' },
 ];
 
+function createDefaultOutfit(): Outfit {
+  const acc = Object.fromEntries(ACC_KEYS.map((k) => [k, false])) as Record<AccKey, boolean>;
+  acc.hat = true;
+  acc.necklace = true;
+  acc.boa = true;
+  acc.gloves = true;
+  return {
+    hairShape: 0,
+    hairColor: 0,
+    top: 0,
+    bottom: 0,
+    shoes: 0,
+    skinTone: 1,
+    expression: 'happy',
+    paperPattern: 'plain',
+    acc,
+  };
+}
+
+function makeSeqId(): string {
+  return `seq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function collectionToSequenceItem(col: EpisodeCollection, durationSec = 20, skinTone = 1): DollSequenceItem {
+  const acc = Object.fromEntries(ACC_KEYS.map((k) => [k, col.acc.includes(k)])) as Record<AccKey, boolean>;
+  return {
+    id: makeSeqId(),
+    title: col.name,
+    bgIdx: col.bgIdx,
+    durationSec,
+    outfit: {
+      hairShape: col.hairShape,
+      hairColor: col.hairColor,
+      top: col.top,
+      bottom: col.bottom,
+      shoes: col.shoes,
+      skinTone,
+      expression: col.expression,
+      paperPattern: col.paperPattern,
+      acc,
+    },
+    animCfg: {
+      entryStyle: col.entryStyle,
+      idleStyle: col.idleStyle,
+      finaleStyle: col.finaleStyle,
+      pieceReactions: true,
+    },
+  };
+}
+
+function loadInitialSequences(): DollSequenceItem[] {
+  try {
+    const raw = localStorage.getItem('kirigami_doll_sequences_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.slice(0, MAX_SEQUENCE_ITEMS);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [
+    collectionToSequenceItem(COLLECTIONS[3], 20, 1),
+    collectionToSequenceItem(COLLECTIONS[4], 20, 2),
+    collectionToSequenceItem(COLLECTIONS[5], 20, 3),
+  ];
+}
+
 function slotColors(slot: SlotKey, o: Outfit): string[] {
-  if (slot === 'hair') return o.hair === 1 ? [PAL.blonde, PAL.gold, PAL.red] : [PAL.brown, PAL.brownD, PAL.gold];
-  if (slot === 'top')
-    return [
-      [PAL.white, PAL.mint, PAL.pink],
-      [PAL.kraft, PAL.gold, PAL.butter],
-      [PAL.pink, PAL.sky, PAL.white],
-      [PAL.navy, PAL.gold, PAL.white],
-    ][o.top];
-  if (slot === 'bottom')
-    return [
-      [PAL.pink, PAL.gold, PAL.white],
-      [PAL.sky, PAL.skyD, PAL.white],
-      [PAL.kraft, PAL.butter, PAL.white],
-      [PAL.butter, PAL.mint, PAL.pink],
-    ][o.bottom];
-  if (slot === 'shoeL' || slot === 'shoeR')
-    return [
-      [PAL.white, PAL.red, PAL.pink],
-      [PAL.kraft, PAL.gold, PAL.butter],
-      [PAL.sky, PAL.skyD, PAL.gold],
-      [PAL.navy, PAL.gold, PAL.white],
-    ][o.shoes];
+  if (slot === 'hair') {
+    const hc = HAIR_COLORS[o.hairColor] ?? HAIR_COLORS[0];
+    return [hc.main, hc.light, PAL.gold];
+  }
+  if (slot === 'top' || slot === 'bottom' || slot === 'shoeL' || slot === 'shoeR') {
+    return [PAL.pink, PAL.gold, PAL.sky, PAL.white];
+  }
   return [PAL.gold, PAL.pink, PAL.white];
 }
 
@@ -151,6 +209,9 @@ export default function App() {
 
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<StudioTab>('timeline');
+  const [timelineSub, setTimelineSub] = useState<TimelineSubTab>('player');
+  const [wardrobeSub, setWardrobeSub] = useState<WardrobeSubTab>('collections');
+
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('youtube16x9');
   const [stagePreview, setStagePreview] = useState<'animation' | 'thumbnail'>('animation');
 
@@ -159,20 +220,12 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
   const [bgIdx, setBgIdx] = useState(0);
-  const [outfit, setOutfit] = useState<Outfit>({
-    hair: 0,
-    top: 0,
-    bottom: 0,
-    shoes: 0,
-    acc: {
-      hat: true,
-      necklace: true,
-      boa: true,
-      gloves: true,
-      fan: false,
-      glasses: false,
-      parasol: false,
-    },
+  const [outfit, setOutfit] = useState<Outfit>(createDefaultOutfit);
+  const [animCfg, setAnimCfg] = useState<AnimConfig>({
+    entryStyle: 'popup',
+    idleStyle: 'breeze',
+    finaleStyle: 'banner',
+    pieceReactions: true,
   });
 
   const [soundOn, setSoundOn] = useState(true);
@@ -205,9 +258,13 @@ export default function App() {
     showScissors: true,
   });
 
-  // Refs for mutable animation loop
+  const [sequences, setSequences] = useState<DollSequenceItem[]>(loadInitialSequences);
+  const [selectedSeqId, setSelectedSeqId] = useState<string | null>(null);
+  const [sequencePlayActive, setSequencePlayActive] = useState(false);
+  const [activeSeqIndex, setActiveSeqIndex] = useState<number | null>(null);
+  const [showSeqBanner, setShowSeqBanner] = useState(true);
+
   const sprRef = useRef<SpriteBank | null>(null);
-  const bgsRef = useRef<HTMLCanvasElement[]>([]);
   const dustRef = useRef<DustBit[]>([]);
   const audioRef = useRef<StudioAudio>(new StudioAudio());
 
@@ -223,6 +280,14 @@ export default function App() {
     bg: 0,
     layout: 'youtube16x9' as LayoutMode,
     outfit: cloneOutfit(outfit),
+    animCfg: { ...animCfg },
+    reactions: {} as { hair?: number; bottom?: number },
+    seqPlay: {
+      active: false,
+      items: [] as DollSequenceItem[],
+      index: 0,
+      showBanner: true,
+    },
     prevOutfit: null as Outfit | null,
     exits: [] as { slot: SlotKey; idx: number }[],
     swaps: [] as SwapAnim[],
@@ -238,6 +303,8 @@ export default function App() {
 
   const recRef = useRef({
     phase: null as 'rec' | 'stopping' | 'conv' | null,
+    isSequence: false,
+    seqCount: 0,
     dur: 60,
     fps: 30,
     elapsed: 0,
@@ -251,10 +318,13 @@ export default function App() {
       cycle: number;
       outfit: Outfit;
       bg: number;
+      animCfg: AnimConfig;
       playing: boolean;
       auto: boolean;
       speed: number;
       seed: number;
+      seqActive: boolean;
+      seqIndex: number;
     },
   });
 
@@ -265,62 +335,85 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2800);
   };
 
-  // Precompute UI thumbnails from baked sprites
+  // Persist sequences in localStorage & sync with simRef
+  useEffect(() => {
+    try {
+      localStorage.setItem('kirigami_doll_sequences_v1', JSON.stringify(sequences));
+    } catch {
+      // ignore storage errors
+    }
+    simRef.current.seqPlay.items = sequences;
+  }, [sequences]);
+
+  useEffect(() => {
+    simRef.current.seqPlay.showBanner = showSeqBanner;
+  }, [showSeqBanner]);
+
+  // Sync sprite bank when skinTone or paperPattern changes
+  const [spriteVersion, setSpriteVersion] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    sprRef.current = buildSpriteBank(outfit.skinTone, outfit.paperPattern);
+    setSpriteVersion((v) => v + 1);
+  }, [ready, outfit.skinTone, outfit.paperPattern]);
+
+  // Precompute UI thumbnails from active SpriteBank
   const uiThumbs = useMemo(() => {
     if (!ready || !sprRef.current) return null;
     const S = sprRef.current;
     return {
-      hair: [thumbOf([S.hairBack0, S.hairFront0], 56), thumbOf([S.hairBack1, S.hairFront1, S.hairBun], 56)],
-      top: [
-        thumbOf(S.top0, 56),
-        thumbOf(S.top1, 56),
-        thumbOf([S.top2, S.top2Sleeve], 56),
-        thumbOf([S.top3, S.top3SleeveU, S.top3SleeveL], 56),
-      ],
-      bottom: [thumbOf(S.bot0, 56), thumbOf(S.bot1, 56), thumbOf(S.bot2, 56), thumbOf(S.bot3, 56)],
-      shoes: [thumbOf(S.shoe0, 56), thumbOf(S.shoe1, 56), thumbOf(S.shoe2, 56), thumbOf(S.shoe3, 56)],
-      acc: {
-        hat: thumbOf(S.hat, 48),
-        necklace: thumbOf(S.necklace, 48),
-        boa: thumbOf(S.boa, 48),
-        gloves: thumbOf(S.gloves, 48),
-        fan: thumbOf(S.fan, 48),
-        glasses: thumbOf(S.glasses, 48),
-        parasol: thumbOf(S.parasol, 48),
-      } as Record<AccKey, string>,
+      top: S.tops.map((t) =>
+        thumbOf([t.main, ...(t.puffSleeve ? [t.puffSleeve] : []), ...(t.sleeveU ? [t.sleeveU, t.sleeveL!] : [])], 48)
+      ),
+      bottom: S.bots.map((b) => thumbOf(b, 48)),
+      shoes: S.shoes.map((s) => thumbOf(s, 48)),
+      acc: Object.fromEntries(ACC_KEYS.map((k) => [k, thumbOf(S.acc[k], 44)])) as Record<AccKey, string>,
+      hairPresets: HAIR_PRESETS.map((p) => {
+        const hs = S.getHair(p.shape, p.color);
+        return thumbOf([hs.back, hs.front, ...(hs.topExtra ? [hs.topExtra] : [])], 48);
+      }),
     };
-  }, [ready]);
+  }, [ready, spriteVersion]);
 
   const [bgThumbs, setBgThumbs] = useState<string[]>([]);
 
-  const rebuildBackgrounds = (mode: LayoutMode) => {
-    const bgs = bakeBackgrounds(mode);
-    bgsRef.current = bgs;
-    const m = stageMetrics(mode);
-    dustRef.current = createDust(m.cw, m.ch);
-    const previews = bgs.map((bg) => {
-      const c = document.createElement('canvas');
-      c.width = mode === 'youtube16x9' ? 128 : 72;
-      c.height = mode === 'youtube16x9' ? 72 : 128;
-      c.getContext('2d')!.drawImage(bg, 0, 0, c.width, c.height);
-      return c.toDataURL();
-    });
-    setBgThumbs(previews);
-  };
-
-  // Init sprites + backgrounds + fonts
   useEffect(() => {
-    const sprites = buildAllSprites();
-    sprRef.current = sprites;
-    rebuildBackgrounds('youtube16x9');
+    if (!ready) return;
+    let cancelled = false;
+    const list: string[] = new Array(BG_NAMES.length).fill('');
+    let idx = 0;
+
+    const step = () => {
+      if (cancelled) return;
+      const end = Math.min(BG_NAMES.length, idx + 3);
+      for (; idx < end; idx++) {
+        list[idx] = getBackgroundThumb(idx, layoutMode);
+      }
+      setBgThumbs([...list]);
+      if (idx < BG_NAMES.length) {
+        window.setTimeout(step, 16);
+      }
+    };
+    step();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, layoutMode]);
+
+  // Init sprites + dust + audio
+  useEffect(() => {
+    sprRef.current = buildSpriteBank(outfit.skinTone, outfit.paperPattern);
+    const m = stageMetrics('youtube16x9');
+    dustRef.current = createDust(m.cw, m.ch);
     audioRef.current.bindPlayingCheck(() => simRef.current.playing);
     setReady(true);
 
     if (document.fonts && document.fonts.load) {
       Promise.all([document.fonts.load('800 90px "Baloo 2"'), document.fonts.load('600 40px Caveat')])
         .then(() => {
-          sprRef.current = buildAllSprites();
-          rebuildBackgrounds(simRef.current.layout);
+          clearBackgroundCaches();
+          sprRef.current = buildSpriteBank(simRef.current.outfit.skinTone, simRef.current.outfit.paperPattern);
+          setSpriteVersion((v) => v + 1);
         })
         .catch(() => {});
     }
@@ -334,19 +427,19 @@ export default function App() {
   useEffect(() => {
     if (!ready || !sprRef.current || !thumbCanvasRef.current) return;
     renderHighCtrThumbnail(thumbCanvasRef.current, sprRef.current, outfit, thumbCfg);
-  }, [ready, outfit, thumbCfg, stagePreview, activeTab]);
+  }, [ready, outfit, thumbCfg, stagePreview, activeTab, spriteVersion]);
 
-  // Sync layout mode change
   const handleLayoutChange = (mode: LayoutMode) => {
     setLayoutMode(mode);
     simRef.current.layout = mode;
     simRef.current.bgFade = null;
-    rebuildBackgrounds(mode);
+    const m = stageMetrics(mode);
+    dustRef.current = createDust(m.cw, m.ch);
     setThumbCfg((prev) => ({ ...prev, format: mode }));
     showToast(mode === 'youtube16x9' ? 'Formato YouTube Kids 1920 × 1080 ativado' : 'Formato Shorts 1080 × 1920 ativado');
   };
 
-  const spawnConfetti = (x: number, y: number, n: number, cols: string[], spread: number, up: number) => {
+  const spawnConfetti = (x: number, y: number, n: number, cols: string[], spread: number, up: number, shapeForce?: string) => {
     const sim = simRef.current;
     for (let i = 0; i < n; i++) {
       const r = Math.random();
@@ -360,7 +453,7 @@ export default function App() {
         w: 8 + r * 14,
         h: 6 + Math.random() * 10,
         col: cols[Math.floor(Math.random() * cols.length)],
-        shape: Math.random() < 0.5 ? 'rect' : 'tri',
+        shape: shapeForce || (Math.random() < 0.5 ? 'rect' : 'tri'),
         life: 0,
         ttl: 1.6 + Math.random() * 1.2,
         g: 340,
@@ -440,16 +533,73 @@ export default function App() {
       return { r: Math.sin(tau * 9) * 0.1 * Math.exp(-2.2 * tau), s: 1 + 0.07 * Math.sin(tau * 7) * Math.exp(-3 * tau) };
     };
 
+    const loadSeqStep = (item: DollSequenceItem, idx: number) => {
+      const sim = simRef.current;
+      sim.seqPlay.index = idx;
+      sim.outfit = cloneOutfit(item.outfit);
+      sim.animCfg = { ...item.animCfg };
+      sim.speed = 60 / Math.max(5, item.durationSec);
+      sprRef.current = buildSpriteBank(item.outfit.skinTone, item.outfit.paperPattern);
+      if (item.bgIdx !== sim.bg) {
+        sim.bgFade = { from: sim.bg, to: item.bgIdx, t0: sim.amb, dur: 1.1 };
+        sim.bg = item.bgIdx;
+      }
+      sim.t = 0;
+      sim.fitOv = {};
+      sim.swaps = [];
+      audioRef.current.rustle(0.7);
+      setOutfit(cloneOutfit(item.outfit));
+      setBgIdx(item.bgIdx);
+      setAnimCfg({ ...item.animCfg });
+      setActiveSeqIndex(idx);
+    };
+
     const rollover = () => {
       const sim = simRef.current;
+      if (sim.seqPlay.active && sim.seqPlay.items.length > 0) {
+        const nextIdx = sim.seqPlay.index + 1;
+        if (nextIdx >= sim.seqPlay.items.length) {
+          if (recRef.current.phase === 'rec' && recRef.current.isSequence) {
+            sim.t = 60;
+            recRef.current.phase = 'stopping';
+            setRecPhase('stopping');
+            try {
+              recRef.current.recorder?.stop();
+            } catch {
+              // handled by onstop
+            }
+            return;
+          }
+          if (!sim.auto) {
+            sim.t = 60;
+            sim.playing = false;
+            sim.seqPlay.active = false;
+            setPlaying(false);
+            setSequencePlayActive(false);
+            setActiveSeqIndex(null);
+            return;
+          }
+        }
+        const targetIdx = nextIdx >= sim.seqPlay.items.length ? 0 : nextIdx;
+        sim.cycle++;
+        sim.prevOutfit = cloneOutfit(sim.outfit);
+        sim.exits = [];
+        for (const sl of SLOTS) {
+          if (slotEnabled(sl, sim.prevOutfit)) sim.exits.push({ slot: sl, idx: slotIdx(sl, sim.prevOutfit) });
+        }
+        loadSeqStep(sim.seqPlay.items[targetIdx], targetIdx);
+        return;
+      }
+
       sim.cycle++;
       sim.prevOutfit = cloneOutfit(sim.outfit);
       sim.exits = [];
       for (const sl of SLOTS) {
         if (slotEnabled(sl, sim.prevOutfit)) sim.exits.push({ slot: sl, idx: slotIdx(sl, sim.prevOutfit) });
       }
-      sim.outfit = randOutfit(mulberry(sim.seed + sim.cycle * 7919));
-      const nextBg = (sim.bg + 1) % 3;
+      sim.outfit = randOutfit(mulberry(sim.seed + sim.cycle * 7919), sim.outfit);
+      sprRef.current = buildSpriteBank(sim.outfit.skinTone, sim.outfit.paperPattern);
+      const nextBg = (sim.bg + 1) % BG_NAMES.length;
       sim.bgFade = { from: sim.bg, to: nextBg, t0: sim.amb, dur: 1.1 };
       sim.bg = nextBg;
       sim.t = 0;
@@ -464,7 +614,7 @@ export default function App() {
       if (cur < prev || cur - prev > 1.5) return;
       const sim = simRef.current;
       const m = stageMetrics(sim.layout);
-      const P = computePose(cur, sim.amb, sim.cycle, m.rootX, m.rootY, m.scale);
+      const P = computePose(cur, sim.amb, sim.cycle, m.rootX, m.rootY, m.scale, sim.animCfg, sim.bg, sim.reactions);
 
       for (const slot of SLOTS) {
         const et = WIN[slot][1];
@@ -555,7 +705,11 @@ export default function App() {
           const prev = sim.t;
           sim.t += dt * sim.speed;
           fireEvents(prev, sim.t);
-          if (recRef.current.phase === 'rec' && recRef.current.elapsed >= recRef.current.dur) {
+          if (
+            recRef.current.phase === 'rec' &&
+            ((!recRef.current.isSequence && recRef.current.elapsed >= recRef.current.dur) ||
+              (recRef.current.isSequence && recRef.current.elapsed >= recRef.current.dur + 2.5))
+          ) {
             sim.t = Math.min(sim.t, 60);
             recRef.current.phase = 'stopping';
             setRecPhase('stopping');
@@ -565,34 +719,39 @@ export default function App() {
               // handled by onstop
             }
           } else if (sim.t >= 60) {
-            if (sim.auto || recRef.current.phase === 'rec') rollover();
+            if (sim.auto || sim.seqPlay.active || recRef.current.phase === 'rec') rollover();
             else sim.t = 60;
           }
         }
 
-        const rate = sim.t < 5 ? 5 : sim.t > 48 ? 9 : 0.5;
+        const isPetalsFinale = sim.animCfg.finaleStyle === 'petals' && sim.t > 52.2;
+        const rate = isPetalsFinale ? 18 : sim.t < 5 ? 5 : sim.t > 48 ? 9 : 0.5;
         sim.spawnAcc += dt * rate;
-        const shapes = ['rect', 'tri', 'rect', 'heart', 'star'];
-        const cols = [PAL.pink, PAL.gold, PAL.mint, PAL.sky, PAL.white, PAL.butter];
+        const shapes = isPetalsFinale ? ['flower', 'petal', 'heart'] : ['rect', 'tri', 'rect', 'heart', 'star'];
+        const cols = isPetalsFinale
+          ? [PAL.pink, '#FFB7D5', PAL.butter, PAL.white, '#E6B8FF']
+          : [PAL.pink, PAL.gold, PAL.mint, PAL.sky, PAL.white, PAL.butter];
+
         while (sim.spawnAcc > 1) {
           sim.spawnAcc -= 1;
           sim.particles.push({
             x: Math.random() * m.cw,
             y: -30,
-            vx: (Math.random() - 0.5) * 40,
-            vy: 40 + Math.random() * 50,
+            vx: (Math.random() - 0.5) * (isPetalsFinale ? 85 : 40),
+            vy: (isPetalsFinale ? 80 : 40) + Math.random() * 55,
             rot: Math.random() * 6.28,
-            vr: (Math.random() - 0.5) * 3,
-            w: 7 + Math.random() * 10,
+            vr: (Math.random() - 0.5) * 3.5,
+            w: 8 + Math.random() * 11,
             h: 6 + Math.random() * 8,
             col: cols[Math.floor(Math.random() * cols.length)],
             shape: shapes[Math.floor(Math.random() * shapes.length)],
             life: 0,
             ttl: 9,
-            g: 8,
+            g: isPetalsFinale ? 16 : 8,
             fl: Math.random() * 6,
           });
         }
+
         if (sim.amb - sim.lastGust > 8) {
           sim.lastGust = sim.amb;
           for (let g = 0; g < 7; g++) {
@@ -648,57 +807,58 @@ export default function App() {
         }
       }
 
-      // Draw frame
-      const bgs = bgsRef.current;
-      if (bgs.length === 3) {
-        if (sim.bgFade) {
-          const bf = sim.bgFade;
-          const p = clamp01((sim.amb - bf.t0) / bf.dur);
-          cx.drawImage(bgs[bf.from], 0, 0);
-          if (p >= 1) {
-            sim.bgFade = null;
-            cx.drawImage(bgs[sim.bg], 0, 0);
-          } else {
-            const e = eio(p);
-            const wp = e * (m.cw + 240);
-            cx.save();
-            const clip = new Path2D();
-            clip.moveTo(0, 0);
-            clip.lineTo(wp, 0);
-            clip.lineTo(wp - 240, m.ch);
-            clip.lineTo(0, m.ch);
-            clip.closePath();
-            cx.clip(clip);
-            cx.drawImage(bgs[bf.to], 0, 0);
-            cx.restore();
-            const edge = new Path2D();
-            edge.moveTo(wp, 0);
-            edge.lineTo(wp - 240, m.ch);
-            edge.lineTo(wp - 330, m.ch);
-            edge.lineTo(wp - 90, 0);
-            edge.closePath();
-            const eg = cx.createLinearGradient(wp - 330, 0, wp, 0);
-            eg.addColorStop(0, 'rgba(70,45,20,0)');
-            eg.addColorStop(0.8, 'rgba(70,45,20,0.22)');
-            eg.addColorStop(1, 'rgba(255,255,250,0.5)');
-            cx.fillStyle = eg;
-            cx.fill(edge);
-          }
+      // Draw Background (cached lazy per scene + layout)
+      if (sim.bgFade) {
+        const bf = sim.bgFade;
+        const fromBg = getBackgroundCanvas(bf.from, sim.layout);
+        const toBg = getBackgroundCanvas(bf.to, sim.layout);
+        const p = clamp01((sim.amb - bf.t0) / bf.dur);
+        cx.drawImage(fromBg, 0, 0);
+        if (p >= 1) {
+          sim.bgFade = null;
+          cx.drawImage(getBackgroundCanvas(sim.bg, sim.layout), 0, 0);
         } else {
-          cx.drawImage(bgs[sim.bg], 0, 0);
+          const e = eio(p);
+          const wp = e * (m.cw + 240);
+          cx.save();
+          const clip = new Path2D();
+          clip.moveTo(0, 0);
+          clip.lineTo(wp, 0);
+          clip.lineTo(wp - 240, m.ch);
+          clip.lineTo(0, m.ch);
+          clip.closePath();
+          cx.clip(clip);
+          cx.drawImage(toBg, 0, 0);
+          cx.restore();
+          const edge = new Path2D();
+          edge.moveTo(wp, 0);
+          edge.lineTo(wp - 240, m.ch);
+          edge.lineTo(wp - 330, m.ch);
+          edge.lineTo(wp - 90, 0);
+          edge.closePath();
+          const eg = cx.createLinearGradient(wp - 330, 0, wp, 0);
+          eg.addColorStop(0, 'rgba(70,45,20,0)');
+          eg.addColorStop(0.8, 'rgba(70,45,20,0.22)');
+          eg.addColorStop(1, 'rgba(255,255,250,0.5)');
+          cx.fillStyle = eg;
+          cx.fill(edge);
         }
+      } else {
+        cx.drawImage(getBackgroundCanvas(sim.bg, sim.layout), 0, 0);
       }
 
+      // Live kirigami scene animations (waves, butterflies, sewing needle, snow, flames...)
+      drawSceneLiveEffects(cx, sim.bg, sim.layout, sim.amb, sim.t);
       drawRaysAndDust(cx, m.cw, m.ch, sim.amb, dustRef.current);
 
       if (sim.layout === 'youtube16x9') {
         drawStageLeftRightWidgets(cx, SPR, sim.outfit, sim.t);
       }
 
-      const P = computePose(sim.t, sim.amb, sim.cycle, m.rootX, m.rootY, m.scale);
+      const P = computePose(sim.t, sim.amb, sim.cycle, m.rootX, m.rootY, m.scale, sim.animCfg, sim.bg, sim.reactions);
 
       // Ground shadow
-      const gs = Math.max(0.5, 1 + P.hopY / 500) * m.scale;
+      const gs = Math.max(0.45, 1 + P.hopY / 500) * m.scale;
       const gx = m.rootX + (P.spinP > 0 && P.spinP < 1 ? Math.sin(P.spinAng) * 30 * m.scale : 0);
       cx.save();
       cx.translate(gx, m.groundY);
@@ -730,9 +890,9 @@ export default function App() {
         sim.amb
       );
 
-      if (sim.cycle > 0 && sim.t < 1.5) {
+      if (sim.cycle > 0 && sim.t < 1.5 && sim.prevOutfit) {
         for (const ex of sim.exits) {
-          drawExiting(cx, SPR, ex.slot, ex.idx, clamp01(sim.t / 1.4), targetOf(P, ex.slot), m.scale, sim.layout);
+          drawExiting(cx, SPR, sim.prevOutfit, ex.slot, ex.idx, clamp01(sim.t / 1.4), targetOf(P, ex.slot), m.scale, sim.layout);
         }
       }
 
@@ -743,15 +903,25 @@ export default function App() {
           const tgt = targetOf(P, sw.slot);
           if (p < 0) {
             if (sw.fromIdx !== null) {
-              // drawPieceGroup at tgt
-              drawExiting(cx, SPR, sw.slot, sw.fromIdx, 0, tgt, m.scale, sim.layout);
+              drawExiting(cx, SPR, sim.outfit, sw.slot, sw.fromIdx, 0, tgt, m.scale, sim.layout);
             }
           } else {
             if (sw.fromIdx !== null && p < 0.55) {
-              drawExiting(cx, SPR, sw.slot, sw.fromIdx, clamp01(p / 0.55), tgt, m.scale, sim.layout);
+              drawExiting(cx, SPR, sim.outfit, sw.slot, sw.fromIdx, clamp01(p / 0.55), tgt, m.scale, sim.layout);
             }
             if (sw.toIdx !== null && p > 0.4) {
-              drawEntering(cx, SPR, sw.slot, sw.toIdx, clamp01((p - 0.4) / 0.6), tgt, m.scale, sim.layout);
+              drawEntering(
+                cx,
+                SPR,
+                sim.outfit,
+                sw.slot,
+                sw.toIdx,
+                clamp01((p - 0.4) / 0.6),
+                tgt,
+                m.scale,
+                sim.layout,
+                sim.animCfg.entryStyle
+              );
             }
             if (!sw.sounded && p > 0.9) {
               sw.sounded = true;
@@ -766,13 +936,29 @@ export default function App() {
         if (slotPhase(slot) === 'in') {
           const w = WIN[slot];
           const p = clamp01((sim.t - w[0]) / (w[1] - w[0]));
-          drawEntering(cx, SPR, slot, slotIdx(slot, sim.outfit), p, targetOf(P, slot), m.scale, sim.layout);
+          drawEntering(
+            cx,
+            SPR,
+            sim.outfit,
+            slot,
+            slotIdx(slot, sim.outfit),
+            p,
+            targetOf(P, slot),
+            m.scale,
+            sim.layout,
+            sim.animCfg.entryStyle
+          );
         }
       }
 
-      drawHairSelectionCards(cx, SPR, sim.t, sim.amb, sim.outfit.hair, sim.layout);
+      drawHairSelectionCards(cx, SPR, sim.t, sim.amb, sim.outfit, sim.layout);
       drawParticlesAndFx(cx, sim.particles, sim.rings, sim.sparks);
-      drawFinaleBanner(cx, SPR, sim.t, m.cw, m.ch, m.scale);
+      drawFinaleOverlay(cx, SPR, sim.t, m.cw, m.ch, m.scale, sim.animCfg.finaleStyle);
+
+      if (sim.seqPlay.active && sim.seqPlay.showBanner && sim.seqPlay.items[sim.seqPlay.index]) {
+        const curSeq = sim.seqPlay.items[sim.seqPlay.index];
+        drawSequenceBanner(cx, sim.t, m.cw, m.ch, sim.seqPlay.index, sim.seqPlay.items.length, curSeq.title);
+      }
 
       if (now - uiLast > 140) {
         uiLast = now;
@@ -781,7 +967,10 @@ export default function App() {
         if (recRef.current.phase === 'rec') {
           setRecElapsed(recRef.current.elapsed);
           setRecProgress(clamp01(recRef.current.elapsed / recRef.current.dur));
-          setRecLabel(`Gravando animação… ${fmtTime(recRef.current.elapsed)} / ${fmtTime(recRef.current.dur)}`);
+          const prefix = recRef.current.isSequence
+            ? `Gravando ${sim.seqPlay.index + 1}/${sim.seqPlay.items.length}… `
+            : 'Gravando animação… ';
+          setRecLabel(`${prefix}${fmtTime(recRef.current.elapsed)} / ${fmtTime(recRef.current.dur)}`);
         }
       }
     };
@@ -807,11 +996,25 @@ export default function App() {
     return 'on';
   };
 
-  const handleSetSlot = (slot: 'hair' | 'top' | 'bottom' | 'shoes', val: number) => {
+  const handleSetHair = (shape: number, color: number) => {
+    audioRef.current.uiTick();
+    const sim = simRef.current;
+    const oldShape = sim.outfit.hairShape;
+    sim.outfit.hairShape = shape;
+    sim.outfit.hairColor = color;
+    sim.reactions.hair = sim.amb;
+    if (slotPhaseNow('hair') === 'on') pushSwap('hair', oldShape, shape, 0);
+    setOutfit(cloneOutfit(sim.outfit));
+  };
+
+  const handleSetSlot = (slot: 'top' | 'bottom' | 'shoes', val: number) => {
     audioRef.current.uiTick();
     const sim = simRef.current;
     const old = sim.outfit[slot];
     sim.outfit[slot] = val;
+    if (slot === 'bottom') {
+      sim.reactions.bottom = sim.amb;
+    }
     if (slot === 'shoes') {
       if (slotPhaseNow('shoeL') === 'on') pushSwap('shoeL', old, val, 0);
       if (slotPhaseNow('shoeR') === 'on') pushSwap('shoeR', old, val, 0.12);
@@ -819,6 +1022,23 @@ export default function App() {
       pushSwap(slot, old, val, 0);
     }
     setOutfit(cloneOutfit(sim.outfit));
+  };
+
+  const handleUpdateAppearance = (patch: Partial<Pick<Outfit, 'skinTone' | 'expression' | 'paperPattern'>>) => {
+    audioRef.current.uiTick();
+    const sim = simRef.current;
+    Object.assign(sim.outfit, patch);
+    sprRef.current = buildSpriteBank(sim.outfit.skinTone, sim.outfit.paperPattern);
+    setOutfit(cloneOutfit(sim.outfit));
+  };
+
+  const handleRandomPattern = () => {
+    const cur = simRef.current.outfit.paperPattern;
+    const pool = PAPER_PATTERNS.filter((p) => p.id !== cur);
+    const next = pool[Math.floor(Math.random() * pool.length)];
+    handleUpdateAppearance({ paperPattern: next.id });
+    audioRef.current.sparkle();
+    showToast(`Padrão de papel sorteado: ${next.name}`);
   };
 
   const handleToggleAcc = (key: AccKey) => {
@@ -832,6 +1052,14 @@ export default function App() {
     setOutfit(cloneOutfit(sim.outfit));
   };
 
+  const handleClearAcc = () => {
+    audioRef.current.uiTick();
+    const sim = simRef.current;
+    for (const k of ACC_KEYS) sim.outfit.acc[k] = false;
+    setOutfit(cloneOutfit(sim.outfit));
+    showToast('Acessórios removidos');
+  };
+
   const handleSetBg = (idx: number) => {
     audioRef.current.uiTick();
     const sim = simRef.current;
@@ -841,6 +1069,55 @@ export default function App() {
     }
     sim.bg = idx;
     setBgIdx(idx);
+  };
+
+  const handleUpdateAnimCfg = (patch: Partial<AnimConfig>) => {
+    audioRef.current.uiTick();
+    const next = { ...animCfg, ...patch };
+    setAnimCfg(next);
+    simRef.current.animCfg = next;
+  };
+
+  const handleApplyCollection = (col: EpisodeCollection) => {
+    audioRef.current.sparkle();
+    const sim = simRef.current;
+    const accMap = Object.fromEntries(ACC_KEYS.map((k) => [k, col.acc.includes(k)])) as Record<AccKey, boolean>;
+    const nextOutfit: Outfit = {
+      hairShape: col.hairShape,
+      hairColor: col.hairColor,
+      top: col.top,
+      bottom: col.bottom,
+      shoes: col.shoes,
+      skinTone: sim.outfit.skinTone,
+      expression: col.expression,
+      paperPattern: col.paperPattern,
+      acc: accMap,
+    };
+    sim.outfit = cloneOutfit(nextOutfit);
+    sprRef.current = buildSpriteBank(nextOutfit.skinTone, nextOutfit.paperPattern);
+
+    if (col.bgIdx !== sim.bg) {
+      sim.bgFade = { from: sim.bg, to: col.bgIdx, t0: sim.amb, dur: 1.1 };
+      sim.bg = col.bgIdx;
+      setBgIdx(col.bgIdx);
+    }
+
+    const nextAnim: AnimConfig = {
+      entryStyle: col.entryStyle,
+      idleStyle: col.idleStyle,
+      finaleStyle: col.finaleStyle,
+      pieceReactions: animCfg.pieceReactions,
+    };
+    sim.animCfg = nextAnim;
+    setAnimCfg(nextAnim);
+    setOutfit(cloneOutfit(nextOutfit));
+    setThumbCfg((prev) => ({
+      ...prev,
+      headline: col.thumbHeadline,
+      subline: col.thumbSubline,
+      badgeText: col.thumbBadge,
+    }));
+    showToast(`Coleção "${col.name}" aplicada!`);
   };
 
   const handleTogglePlay = () => {
@@ -876,7 +1153,8 @@ export default function App() {
   const handleRandomLook = () => {
     const sim = simRef.current;
     sim.seed = (Math.random() * 1e9) | 0;
-    sim.outfit = randOutfit(mulberry(sim.seed));
+    sim.outfit = randOutfit(mulberry(sim.seed), sim.outfit);
+    sprRef.current = buildSpriteBank(sim.outfit.skinTone, sim.outfit.paperPattern);
     setOutfit(cloneOutfit(sim.outfit));
     handleRestart();
     showToast('Look aleatório recortado!');
@@ -931,10 +1209,199 @@ export default function App() {
     showToast(`Thumbnail ${outCanvas.width}×${outCanvas.height} PNG baixada!`);
   };
 
-  // Video export
+  // Sequence Builder Actions
+  const applySequenceItemToStage = (item: DollSequenceItem, idx: number | null, transition = true) => {
+    const sim = simRef.current;
+    sim.outfit = cloneOutfit(item.outfit);
+    sim.animCfg = { ...item.animCfg };
+    sprRef.current = buildSpriteBank(item.outfit.skinTone, item.outfit.paperPattern);
+    if (transition && item.bgIdx !== sim.bg) {
+      sim.bgFade = { from: sim.bg, to: item.bgIdx, t0: sim.amb, dur: 1.0 };
+    }
+    sim.bg = item.bgIdx;
+    sim.speed = sim.seqPlay.active ? 60 / Math.max(5, item.durationSec) : 1;
+    setOutfit(cloneOutfit(item.outfit));
+    setBgIdx(item.bgIdx);
+    setAnimCfg({ ...item.animCfg });
+    if (idx !== null) {
+      sim.seqPlay.index = idx;
+      setActiveSeqIndex(idx);
+    }
+  };
+
+  const handleAddCurrentToSequence = () => {
+    if (sequences.length >= MAX_SEQUENCE_ITEMS) {
+      showToast(`Limite máximo de ${MAX_SEQUENCE_ITEMS} sequências atingido.`);
+      return;
+    }
+    audioRef.current.sparkle();
+    const bgName = BG_NAMES[bgIdx]?.name ?? `Look ${sequences.length + 1}`;
+    const nextItem: DollSequenceItem = {
+      id: makeSeqId(),
+      title: `Boneca ${sequences.length + 1} · ${bgName}`,
+      outfit: cloneOutfit(outfit),
+      bgIdx,
+      animCfg: { ...animCfg },
+      durationSec: 20,
+    };
+    setSequences((prev) => [...prev, nextItem]);
+    setSelectedSeqId(nextItem.id);
+    showToast(`Adicionada à sequência (${sequences.length + 1}/${MAX_SEQUENCE_ITEMS})`);
+  };
+
+  const handleUpdateSelectedFromStage = (id: string) => {
+    audioRef.current.uiTick();
+    setSequences((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              outfit: cloneOutfit(outfit),
+              bgIdx,
+              animCfg: { ...animCfg },
+            }
+          : item
+      )
+    );
+    showToast('Boneca atualizada na sequência!');
+  };
+
+  const handleSelectSequenceItem = (item: DollSequenceItem) => {
+    audioRef.current.uiTick();
+    setSelectedSeqId(item.id);
+    const idx = sequences.findIndex((s) => s.id === item.id);
+    applySequenceItemToStage(item, simRef.current.seqPlay.active ? Math.max(0, idx) : null, true);
+    if (simRef.current.seqPlay.active) {
+      handleRestart();
+    }
+    setStagePreview('animation');
+  };
+
+  const handleUpdateSequenceItem = (id: string, patch: Partial<Pick<DollSequenceItem, 'title' | 'durationSec'>>) => {
+    setSequences((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  };
+
+  const handleMoveSequenceItem = (id: string, dir: -1 | 1) => {
+    audioRef.current.uiTick();
+    setSequences((prev) => {
+      const i = prev.findIndex((x) => x.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(i, 1);
+      copy.splice(j, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleDuplicateSequenceItem = (id: string) => {
+    if (sequences.length >= MAX_SEQUENCE_ITEMS) return;
+    audioRef.current.uiTick();
+    setSequences((prev) => {
+      const i = prev.findIndex((x) => x.id === id);
+      if (i < 0 || prev.length >= MAX_SEQUENCE_ITEMS) return prev;
+      const src = prev[i];
+      const dup: DollSequenceItem = {
+        ...src,
+        id: makeSeqId(),
+        title: `${src.title} (cópia)`,
+        outfit: cloneOutfit(src.outfit),
+        animCfg: { ...src.animCfg },
+      };
+      const copy = [...prev];
+      copy.splice(i + 1, 0, dup);
+      return copy;
+    });
+  };
+
+  const handleDeleteSequenceItem = (id: string) => {
+    audioRef.current.uiTick();
+    setSequences((prev) => prev.filter((x) => x.id !== id));
+    if (selectedSeqId === id) setSelectedSeqId(null);
+  };
+
+  const handleFillCollections10 = () => {
+    audioRef.current.sparkle();
+    const existingCount = sequences.length;
+    if (existingCount >= MAX_SEQUENCE_ITEMS) return;
+    const needed = MAX_SEQUENCE_ITEMS - existingCount;
+    const additions: DollSequenceItem[] = [];
+    for (let i = 0; i < needed; i++) {
+      const col = COLLECTIONS[(existingCount + i) % COLLECTIONS.length];
+      additions.push(collectionToSequenceItem(col, 20, (existingCount + i) % SKIN_TONES.length));
+    }
+    setSequences((prev) => [...prev, ...additions]);
+    showToast(`Sequência completada para ${MAX_SEQUENCE_ITEMS} bonecas!`);
+  };
+
+  const handleGenerateRandom10 = () => {
+    audioRef.current.sparkle();
+    const list: DollSequenceItem[] = [];
+    const entryStyles: EntryAnimStyle[] = ['popup', 'scissor', 'slide', 'drop'];
+    const idleStyles: IdleAnimStyle[] = ['breeze', 'twirl', 'heart', 'float'];
+    const finaleStyles: FinaleAnimStyle[] = ['banner', 'runway', 'petals', 'polaroid'];
+    for (let i = 0; i < MAX_SEQUENCE_ITEMS; i++) {
+      const seed = ((Math.random() * 1e9) | 0) + i * 977;
+      const rnd = mulberry(seed);
+      const bg = Math.floor(rnd() * BG_NAMES.length);
+      const o = randOutfit(rnd);
+      o.skinTone = i % SKIN_TONES.length;
+      list.push({
+        id: makeSeqId(),
+        title: `Boneca ${i + 1} · ${BG_NAMES[bg].name}`,
+        outfit: o,
+        bgIdx: bg,
+        durationSec: 20,
+        animCfg: {
+          entryStyle: entryStyles[i % entryStyles.length],
+          idleStyle: idleStyles[i % idleStyles.length],
+          finaleStyle: finaleStyles[i % finaleStyles.length],
+          pieceReactions: true,
+        },
+      });
+    }
+    setSequences(list);
+    setSelectedSeqId(list[0].id);
+    showToast('10 bonecas aleatórias criadas na sequência!');
+  };
+
+  const handleClearSequences = () => {
+    audioRef.current.uiTick();
+    handleStopSequencePlay();
+    setSequences([]);
+    setSelectedSeqId(null);
+  };
+
+  const handleStartSequencePlay = (startIdx = 0) => {
+    if (sequences.length === 0) return;
+    const safeIdx = clamp(startIdx, 0, sequences.length - 1);
+    const sim = simRef.current;
+    sim.seqPlay.items = sequences;
+    sim.seqPlay.active = true;
+    sim.seqPlay.index = safeIdx;
+    setSequencePlayActive(true);
+    setStagePreview('animation');
+    applySequenceItemToStage(sequences[safeIdx], safeIdx, true);
+    handleRestart();
+    showToast(`Reproduzindo sequência (${safeIdx + 1}/${sequences.length})`);
+  };
+
+  const handleStopSequencePlay = () => {
+    const sim = simRef.current;
+    sim.seqPlay.active = false;
+    sim.speed = 1;
+    setSequencePlayActive(false);
+    setActiveSeqIndex(null);
+  };
+
+  // Video export (single look OR up to 10-doll sequence compilation)
   const codecMime = useMemo(() => pickMime(), []);
-  const startExport = () => {
+  const startRecordingSession = (mode: 'single' | 'sequence') => {
     if (recRef.current.phase) return;
+    if (mode === 'sequence' && sequences.length === 0) {
+      showToast('Adicione pelo menos 1 boneca à sequência.');
+      return;
+    }
     const cv = stageCanvasRef.current;
     if (!cv || typeof MediaRecorder === 'undefined' || !cv.captureStream) {
       showToast('Gravação não suportada neste navegador.');
@@ -948,26 +1415,46 @@ export default function App() {
     }
 
     const sim = simRef.current;
+    const targetDur =
+      mode === 'sequence' ? sequences.reduce((acc, s) => acc + s.durationSec, 0) : durSel;
+
     recRef.current.snapshot = {
       t: sim.t,
       cycle: sim.cycle,
       outfit: cloneOutfit(sim.outfit),
       bg: sim.bg,
+      animCfg: { ...sim.animCfg },
       playing: sim.playing,
       auto: sim.auto,
       speed: sim.speed,
       seed: sim.seed,
+      seqActive: sim.seqPlay.active,
+      seqIndex: sim.seqPlay.index,
     };
-    recRef.current.dur = durSel;
+    recRef.current.isSequence = mode === 'sequence';
+    recRef.current.seqCount = mode === 'sequence' ? sequences.length : 0;
+    recRef.current.dur = targetDur;
     recRef.current.fps = fpsSel;
     recRef.current.elapsed = 0;
     recRef.current.chunks = [];
     recRef.current.cancelled = false;
     recRef.current.mime = codecMime;
 
-    sim.speed = durSel < 60 ? 60 / durSel : 1;
-    sim.auto = true;
-    setAutoMode(true);
+    if (mode === 'sequence') {
+      sim.seqPlay.items = sequences;
+      sim.seqPlay.active = true;
+      sim.seqPlay.index = 0;
+      setSequencePlayActive(true);
+      applySequenceItemToStage(sequences[0], 0, false);
+      sim.auto = false;
+      setAutoMode(false);
+    } else {
+      sim.seqPlay.active = false;
+      setSequencePlayActive(false);
+      sim.speed = durSel < 60 ? 60 / durSel : 1;
+      sim.auto = true;
+      setAutoMode(true);
+    }
     handleRestart();
 
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
@@ -979,7 +1466,7 @@ export default function App() {
     }
     recRef.current.stream = stream;
 
-    const bitrate = durSel <= 60 ? (fpsSel === 60 ? 14000000 : 9000000) : durSel <= 180 ? 8000000 : 6000000;
+    const bitrate = targetDur <= 60 ? (fpsSel === 60 ? 14000000 : 9000000) : targetDur <= 180 ? 8000000 : 6000000;
     let recorder: MediaRecorder;
     try {
       recorder = new MediaRecorder(stream, { mimeType: codecMime, videoBitsPerSecond: bitrate, audioBitsPerSecond: 128000 });
@@ -992,6 +1479,8 @@ export default function App() {
     recorder.onstop = () => {
       recRef.current.stream?.getVideoTracks().forEach((vt) => vt.stop());
       const cancelled = recRef.current.cancelled;
+      const wasSeq = recRef.current.isSequence;
+      const seqCount = recRef.current.seqCount;
       const blob = new Blob(recRef.current.chunks, { type: recRef.current.mime.split(';')[0] });
       recRef.current.chunks = [];
       recRef.current.recorder = null;
@@ -1003,17 +1492,25 @@ export default function App() {
         sim.cycle = snap.cycle;
         sim.outfit = snap.outfit;
         sim.bg = snap.bg;
+        sim.animCfg = snap.animCfg;
         sim.auto = snap.auto;
         sim.speed = snap.speed;
         sim.seed = snap.seed;
         sim.playing = snap.playing;
+        sim.seqPlay.active = snap.seqActive;
+        sim.seqPlay.index = snap.seqIndex;
+        sprRef.current = buildSpriteBank(snap.outfit.skinTone, snap.outfit.paperPattern);
         setOutfit(cloneOutfit(snap.outfit));
         setBgIdx(snap.bg);
+        setAnimCfg(snap.animCfg);
         setAutoMode(snap.auto);
         setPlaying(snap.playing);
+        setSequencePlayActive(snap.seqActive);
+        setActiveSeqIndex(snap.seqActive ? snap.seqIndex : null);
       }
       recRef.current.snapshot = null;
       recRef.current.phase = null;
+      recRef.current.isSequence = false;
       setRecPhase(null);
 
       if (cancelled) {
@@ -1027,7 +1524,10 @@ export default function App() {
 
       const url = URL.createObjectURL(blob);
       const ext = recRef.current.mime.includes('mp4') ? 'mp4' : 'webm';
-      const name = `kirigami-${layoutMode === 'youtube16x9' ? '1920x1080' : '1080x1920'}-${recRef.current.dur}s.${ext}`;
+      const dim = layoutMode === 'youtube16x9' ? '1920x1080' : '1080x1920';
+      const name = wasSeq
+        ? `kirigami-sequencia-${seqCount}-bonecas-${dim}.${ext}`
+        : `kirigami-${dim}-${recRef.current.dur}s.${ext}`;
       setDownloadUrl(url);
       setDownloadName(name);
       const a = document.createElement('a');
@@ -1040,12 +1540,19 @@ export default function App() {
     recRef.current.recorder = recorder;
     recRef.current.phase = 'rec';
     setRecPhase('rec');
-    setRecLabel('Gravando animação…');
+    setRecLabel(mode === 'sequence' ? `Gravando 1/${sequences.length}…` : 'Gravando animação…');
     setRecProgress(0);
     setRecElapsed(0);
     recorder.start(1000);
-    showToast(`Gravando ${fmtTime(durSel)} em ${layoutMode === 'youtube16x9' ? '1920×1080' : '1080×1920'} — mantenha a aba visível`);
+    showToast(
+      mode === 'sequence'
+        ? `Gravando sequência de ${sequences.length} bonecas (${fmtTime(targetDur)}) — mantenha a aba visível`
+        : `Gravando ${fmtTime(targetDur)} em ${layoutMode === 'youtube16x9' ? '1920×1080' : '1080×1920'} — mantenha a aba visível`
+    );
   };
+
+  const startExport = () => startRecordingSession('single');
+  const startSequenceExport = () => startRecordingSession('sequence');
 
   const cancelExport = () => {
     if (recRef.current.phase === 'rec') {
@@ -1072,6 +1579,8 @@ export default function App() {
   const isWideFrame =
     stagePreview === 'thumbnail' ? thumbCfg.format === 'youtube16x9' : layoutMode === 'youtube16x9';
 
+  const activeAccCount = ACC_KEYS.filter((k) => outfit.acc[k]).length;
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Bar: Clean 3-zone contract */}
@@ -1095,13 +1604,13 @@ export default function App() {
                 setActiveTab('timeline');
                 setStagePreview('animation');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'timeline'
                   ? 'border-[#D9484B] text-[#4A3826]'
                   : 'border-transparent hover:text-[#4A3826]'
               }`}
             >
-              Linha do Tempo
+              Cenas
             </button>
             <button
               type="button"
@@ -1109,7 +1618,7 @@ export default function App() {
                 setActiveTab('wardrobe');
                 setStagePreview('animation');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'wardrobe'
                   ? 'border-[#D9484B] text-[#4A3826]'
                   : 'border-transparent hover:text-[#4A3826]'
@@ -1120,10 +1629,24 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setActiveTab('sequences');
+                setStagePreview('animation');
+              }}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'sequences'
+                  ? 'border-[#D9484B] text-[#4A3826]'
+                  : 'border-transparent hover:text-[#4A3826]'
+              }`}
+            >
+              Sequências (10x)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setActiveTab('thumbnail');
                 setStagePreview('thumbnail');
               }}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'thumbnail'
                   ? 'border-[#D9484B] text-[#4A3826]'
                   : 'border-transparent hover:text-[#4A3826]'
@@ -1134,24 +1657,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveTab('seo')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                 activeTab === 'seo'
                   ? 'border-[#D9484B] text-[#4A3826]'
                   : 'border-transparent hover:text-[#4A3826]'
               }`}
             >
               SEO Kids
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('export')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                activeTab === 'export'
-                  ? 'border-[#D9484B] text-[#4A3826]'
-                  : 'border-transparent hover:text-[#4A3826]'
-              }`}
-            >
-              Som &amp; Exportar
             </button>
           </nav>
 
@@ -1173,7 +1685,7 @@ export default function App() {
       {/* Main Studio Grid */}
       <main
         id="studio"
-        className="max-w-[1460px] w-full mx-auto px-5 py-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-6 items-start"
+        className="max-w-[1460px] w-full mx-auto px-5 py-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px] gap-6 items-start"
       >
         {/* Left: Stage Column */}
         <section className="flex flex-col items-center gap-3 min-w-0">
@@ -1302,21 +1814,47 @@ export default function App() {
           </div>
 
           <p className="text-xs font-bold text-[#7A6244] text-center">
-            {activeDimLabel} <span aria-hidden="true">·</span> Interface oculta na exportação
+            {activeDimLabel} <span aria-hidden="true">·</span> {BG_NAMES[bgIdx]?.emoji} {BG_NAMES[bgIdx]?.name}
           </p>
+
+          {sequencePlayActive && sequences.length > 0 && activeSeqIndex !== null && (
+            <div className="w-full max-w-[960px] flex flex-wrap items-center justify-between gap-2 bg-[#FFFBF2] border border-[#D9BE93] rounded-xl px-3.5 py-2 shadow-sm">
+              <span className="text-xs font-extrabold text-[#4A3826] tabular-nums">
+                Sequência {activeSeqIndex + 1}/{sequences.length} · {sequences[activeSeqIndex]?.title}
+              </span>
+              <div className="flex items-center gap-1 flex-wrap">
+                {sequences.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={!!recPhase}
+                    onClick={() => handleStartSequencePlay(idx)}
+                    className={`w-6 h-6 rounded-md text-[11px] font-extrabold tabular-nums cursor-pointer ${
+                      idx === activeSeqIndex
+                        ? 'bg-[#D9484B] text-[#FFF3E2]'
+                        : 'bg-[#F3E4C8] text-[#4A3826] hover:bg-[#EBD5AE]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Right: Studio Craft Panel */}
         <aside className="bg-gradient-to-b from-[#EBD5AE] to-[#DEC294] border border-[#B9945F] rounded-2xl p-4 shadow-[0_20px_48px_rgba(122,82,40,0.22)] lg:sticky lg:top-20 lg:max-h-[calc(100vh-104px)] lg:overflow-y-auto">
-          {/* Mobile / Quick Panel Tabs */}
-          <div className="grid grid-cols-5 gap-1 p-1 bg-[#D6B785]/60 rounded-xl mb-3">
+          {/* Top Studio Tabs */}
+          <div className="grid grid-cols-6 gap-1 p-1 bg-[#D6B785]/60 rounded-xl mb-3">
             {(
               [
                 ['timeline', 'Cenas'],
                 ['wardrobe', 'Roupas'],
-                ['thumbnail', 'Thumbs'],
-                ['seo', 'SEO Kids'],
-                ['export', 'Exportar'],
+                ['sequences', 'Série'],
+                ['thumbnail', 'Capa'],
+                ['seo', 'SEO'],
+                ['export', 'Vídeo'],
               ] as [StudioTab, string][]
             ).map(([id, label]) => (
               <button
@@ -1325,7 +1863,7 @@ export default function App() {
                 onClick={() => {
                   setActiveTab(id);
                   if (id === 'thumbnail') setStagePreview('thumbnail');
-                  else if (id === 'timeline' || id === 'wardrobe') setStagePreview('animation');
+                  else if (id === 'timeline' || id === 'wardrobe' || id === 'sequences') setStagePreview('animation');
                 }}
                 className={`py-2 px-1 text-[11px] font-extrabold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === id
@@ -1338,260 +1876,630 @@ export default function App() {
             ))}
           </div>
 
-          {/* TAB 1: TIMELINE & SCENES */}
+          {/* TAB 1: TIMELINE, 15 SCENES & ANIMATION LIBRARY */}
           {activeTab === 'timeline' && (
             <div className="space-y-3">
-              <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870]">
-                <h2 className="font-display text-base font-bold text-[#4A3826] mb-2.5 flex items-center gap-2">
-                  <Play className="w-4 h-4 text-[#D9484B]" /> Linha do tempo
-                </h2>
+              {/* Sub-tabs */}
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#FFFBF2]/70 border border-[#D9BE93] rounded-xl">
+                {(
+                  [
+                    ['player', 'Linha do Tempo'],
+                    ['scenes', '15 Cenários'],
+                    ['animations', 'Animações'],
+                  ] as [TimelineSubTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTimelineSub(id)}
+                    className={`py-1.5 px-2 text-[11px] font-extrabold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      timelineSub === id
+                        ? 'bg-[#33507E] text-[#FFF3E2]'
+                        : 'text-[#5C4326] hover:bg-[#F3E4C8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePrevStage}
-                    title="Cena anterior"
-                    className="p-2.5 rounded-xl bg-[#F4E7CF] border border-[#B9945F] text-[#4A3826] hover:brightness-105 cursor-pointer"
-                  >
-                    <SkipBack className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleTogglePlay}
-                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#33507E] text-[#FFF3E2] font-extrabold text-sm border border-[#24395C] shadow-[0_3px_0_#24395C] active:translate-y-0.5 cursor-pointer"
-                  >
-                    {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                    <span>{playing ? 'Pausar' : 'Reproduzir'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNextStage}
-                    title="Próxima cena"
-                    className="p-2.5 rounded-xl bg-[#F4E7CF] border border-[#B9945F] text-[#4A3826] hover:brightness-105 cursor-pointer"
-                  >
-                    <SkipForward className="w-4 h-4" />
-                  </button>
-                </div>
+              {timelineSub === 'player' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870]">
+                  <h2 className="font-display text-base font-bold text-[#4A3826] mb-2.5 flex items-center gap-2">
+                    <Play className="w-4 h-4 text-[#D9484B]" /> Linha do tempo
+                  </h2>
 
-                <div className="grid grid-cols-2 gap-2 mt-2.5">
-                  <button
-                    type="button"
-                    onClick={handleRestart}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-dashed border-[#B9945F] text-xs font-extrabold text-[#4A3826] hover:bg-[#F6EAD2] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Reiniciar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRandomLook}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#F6DFA0] border border-[#C08F2F] text-xs font-extrabold text-[#4A3826] shadow-[0_2px_0_#C08F2F] cursor-pointer"
-                  >
-                    <Shuffle className="w-3.5 h-3.5" /> Look Aleatório
-                  </button>
-                </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePrevStage}
+                      title="Cena anterior"
+                      className="p-2.5 rounded-xl bg-[#F4E7CF] border border-[#B9945F] text-[#4A3826] hover:brightness-105 cursor-pointer"
+                    >
+                      <SkipBack className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTogglePlay}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#33507E] text-[#FFF3E2] font-extrabold text-sm border border-[#24395C] shadow-[0_3px_0_#24395C] active:translate-y-0.5 cursor-pointer"
+                    >
+                      {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      <span>{playing ? 'Pausar' : 'Reproduzir'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextStage}
+                      title="Próxima cena"
+                      className="p-2.5 rounded-xl bg-[#F4E7CF] border border-[#B9945F] text-[#4A3826] hover:brightness-105 cursor-pointer"
+                    >
+                      <SkipForward className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                <div className="mt-3">
-                  <input
-                    type="range"
-                    min={0}
-                    max={60}
-                    step={0.01}
-                    value={currentTime}
-                    onChange={(e) => {
-                      simRef.current.scrubbing = true;
-                      handleJumpTo(parseFloat(e.target.value));
-                    }}
-                    onMouseUp={() => {
-                      simRef.current.scrubbing = false;
-                    }}
-                    onTouchEnd={() => {
-                      simRef.current.scrubbing = false;
-                    }}
-                    className="w-full timeline-range"
-                    aria-label="Posição da linha do tempo"
-                  />
-                  <div className="flex items-center justify-between text-xs font-bold text-[#7A6244] mt-1">
-                    <span className="tabular-nums">{fmtTime(currentTime)} / 01:00</span>
-                    <span className="text-[#33507E] font-extrabold">{STAGES[stageIdx].n}</span>
+                  <div className="grid grid-cols-2 gap-2 mt-2.5">
+                    <button
+                      type="button"
+                      onClick={handleRestart}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-dashed border-[#B9945F] text-xs font-extrabold text-[#4A3826] hover:bg-[#F6EAD2] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Reiniciar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRandomLook}
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#F6DFA0] border border-[#C08F2F] text-xs font-extrabold text-[#4A3826] shadow-[0_2px_0_#C08F2F] cursor-pointer"
+                    >
+                      <Shuffle className="w-3.5 h-3.5" /> Look Aleatório
+                    </button>
+                  </div>
+
+                  <div className="mt-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={60}
+                      step={0.01}
+                      value={currentTime}
+                      onChange={(e) => {
+                        simRef.current.scrubbing = true;
+                        handleJumpTo(parseFloat(e.target.value));
+                      }}
+                      onMouseUp={() => {
+                        simRef.current.scrubbing = false;
+                      }}
+                      onTouchEnd={() => {
+                        simRef.current.scrubbing = false;
+                      }}
+                      className="w-full timeline-range"
+                      aria-label="Posição da linha do tempo"
+                    />
+                    <div className="flex items-center justify-between text-xs font-bold text-[#7A6244] mt-1">
+                      <span className="tabular-nums">{fmtTime(currentTime)} / 01:00</span>
+                      <span className="text-[#33507E] font-extrabold">{STAGES[stageIdx].n}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 mt-2.5">
+                    {STAGES.map((st, idx) => (
+                      <button
+                        key={st.t}
+                        type="button"
+                        onClick={() => handleJumpTo(st.t + 0.01)}
+                        title={st.n}
+                        className={`py-1.5 px-0.5 rounded-lg border text-center transition-colors cursor-pointer ${
+                          idx === stageIdx
+                            ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                            : 'bg-[#F7ECD6] border-[#C9A870] text-[#7A6244] hover:bg-[#FBF3DC]'
+                        }`}
+                      >
+                        <span className="block font-display text-xs leading-none">{idx + 1}</span>
+                        <span className="block text-[8px] font-extrabold truncate mt-0.5">{st.s}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
+              )}
 
-                <div className="grid grid-cols-7 gap-1 mt-2.5">
-                  {STAGES.map((st, idx) => (
-                    <button
-                      key={st.t}
-                      type="button"
-                      onClick={() => handleJumpTo(st.t + 0.01)}
-                      title={st.n}
-                      className={`py-1.5 px-0.5 rounded-lg border text-center transition-colors cursor-pointer ${
-                        idx === stageIdx
-                          ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
-                          : 'bg-[#F7ECD6] border-[#C9A870] text-[#7A6244] hover:bg-[#FBF3DC]'
-                      }`}
-                    >
-                      <span className="block font-display text-xs leading-none">{idx + 1}</span>
-                      <span className="block text-[8px] font-extrabold truncate mt-0.5">{st.s}</span>
-                    </button>
-                  ))}
+              {timelineSub === 'scenes' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870]">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4 text-[#D9484B]" /> 15 Cenários Kirigami
+                    </h2>
+                    <span className="text-[11px] font-extrabold text-[#7A6244]">Com elementos vivos</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BG_NAMES.map((bg, idx) => (
+                      <button
+                        key={bg.name}
+                        type="button"
+                        onClick={() => handleSetBg(idx)}
+                        className={`p-1.5 rounded-xl border text-center transition-all cursor-pointer ${
+                          bgIdx === idx
+                            ? 'border-[#33507E] ring-2 ring-[#33507E]/30 bg-[#EAF1F9]'
+                            : 'border-[#C9A870] bg-[#FFFDF6] hover:border-[#C08F2F]'
+                        }`}
+                      >
+                        {bgThumbs[idx] ? (
+                          <img
+                            src={bgThumbs[idx]}
+                            alt={bg.name}
+                            referrerPolicy="no-referrer"
+                            className={`w-full rounded-lg object-cover border border-[#E0C68A] ${
+                              layoutMode === 'youtube16x9' ? 'aspect-video' : 'aspect-[9/14]'
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className={`w-full rounded-lg bg-[#F3E4C8] flex items-center justify-center text-lg ${
+                              layoutMode === 'youtube16x9' ? 'aspect-video' : 'aspect-[9/14]'
+                            }`}
+                          >
+                            {bg.emoji}
+                          </div>
+                        )}
+                        <span className="block text-[10px] font-extrabold text-[#4A3826] mt-1 leading-tight truncate">
+                          {bg.emoji} {bg.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870]">
-                <h2 className="font-display text-base font-bold text-[#4A3826] mb-2.5 flex items-center gap-2">
-                  <ImageIcon className="w-4 h-4 text-[#D9484B]" /> Cenário de papel
-                </h2>
-                <div className="grid grid-cols-3 gap-2">
-                  {NAMES.bg.map((name, idx) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => handleSetBg(idx)}
-                      className={`p-1.5 rounded-xl border text-center transition-all cursor-pointer ${
-                        bgIdx === idx
-                          ? 'border-[#33507E] ring-2 ring-[#33507E]/30 bg-[#EAF1F9]'
-                          : 'border-[#C9A870] bg-[#FFFDF6] hover:border-[#C08F2F]'
-                      }`}
-                    >
-                      {bgThumbs[idx] && (
-                        <img
-                          src={bgThumbs[idx]}
-                          alt={name}
-                          referrerPolicy="no-referrer"
-                          className={`w-full rounded-lg object-cover border border-[#E0C68A] ${
-                            layoutMode === 'youtube16x9' ? 'aspect-video' : 'aspect-[9/14]'
+              {timelineSub === 'animations' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3">
+                  <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
+                    <Wand2 className="w-4 h-4 text-[#D9484B]" /> Biblioteca de Animações
+                  </h2>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Entrada das Peças</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['popup', 'Desdobrar Pop-up'],
+                          ['scissor', 'Tesoura Recortando'],
+                          ['slide', 'Voar Curvado'],
+                          ['drop', 'Queda Fofa'],
+                        ] as [EntryAnimStyle, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => handleUpdateAnimCfg({ entryStyle: id })}
+                          className={`py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                            animCfg.entryStyle === id
+                              ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
                           }`}
-                        />
-                      )}
-                      <span className="block text-[10.5px] font-extrabold text-[#4A3826] mt-1.5 leading-tight">
-                        {name}
-                      </span>
-                    </button>
-                  ))}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Movimento Idle (Respiração &amp; Pose)</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['breeze', 'Brisa Suave'],
+                          ['twirl', 'Girar a Saia'],
+                          ['heart', 'Coração com Mãos'],
+                          ['float', 'Flutuar Gravidade 0'],
+                        ] as [IdleAnimStyle, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => handleUpdateAnimCfg({ idleStyle: id })}
+                          className={`py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                            animCfg.idleStyle === id
+                              ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Grande Final (52s–60s)</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['banner', 'Faixa Kirigami'],
+                          ['runway', 'Desfile Real'],
+                          ['petals', 'Chuva de Pétalas'],
+                          ['polaroid', 'Foto Polaroid'],
+                        ] as [FinaleAnimStyle, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => handleUpdateAnimCfg({ finaleStyle: id })}
+                          className={`py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                            animCfg.finaleStyle === id
+                              ? 'bg-[#D9484B] border-[#A93A3E] text-[#FFF3E2]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FFFDF6] border border-[#D9BE93] text-xs font-extrabold text-[#4A3826] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={animCfg.pieceReactions}
+                      onChange={(e) => handleUpdateAnimCfg({ pieceReactions: e.target.checked })}
+                      className="w-4 h-4 accent-[#D9484B]"
+                    />
+                    <span>Reações por peça (sacudir cabelo novo / girar saia)</span>
+                  </label>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* TAB 2: WARDROBE */}
+          {/* TAB 2: WARDROBE, 12 COLLECTIONS, 96 HAIRS, 25 ACCESSORIES */}
           {activeTab === 'wardrobe' && uiThumbs && (
-            <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
-                  <Shirt className="w-4 h-4 text-[#D9484B]" /> Guarda-roupa de papel
-                </h2>
-                <button
-                  type="button"
-                  onClick={handleRandomLook}
-                  className="text-xs font-extrabold text-[#33507E] hover:underline cursor-pointer"
-                >
-                  Sortear tudo
-                </button>
+            <div className="space-y-3">
+              {/* Wardrobe Sub-tabs */}
+              <div className="grid grid-cols-4 gap-1 p-1 bg-[#FFFBF2]/70 border border-[#D9BE93] rounded-xl">
+                {(
+                  [
+                    ['collections', 'Coleções (12)'],
+                    ['clothes', 'Roupas & Pele'],
+                    ['hair', 'Cabelos (96)'],
+                    ['acc', `Extras (${activeAccCount})`],
+                  ] as [WardrobeSubTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setWardrobeSub(id)}
+                    className={`py-1.5 px-1 text-[10.5px] font-extrabold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      wardrobeSub === id
+                        ? 'bg-[#33507E] text-[#FFF3E2]'
+                        : 'text-[#5C4326] hover:bg-[#F3E4C8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              <div>
-                <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Cabelo</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {NAMES.hair.map((n, i) => (
+              {/* SUBTAB 1: 12 EPISODE COLLECTIONS */}
+              {wardrobeSub === 'collections' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-[#D9484B]" /> 12 Coleções de Episódio
+                    </h2>
                     <button
-                      key={n}
                       type="button"
-                      onClick={() => handleSetSlot('hair', i)}
-                      className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-xs font-extrabold cursor-pointer ${
-                        outfit.hair === i
-                          ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
-                          : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
-                      }`}
+                      onClick={handleRandomLook}
+                      className="text-xs font-extrabold text-[#33507E] hover:underline cursor-pointer"
                     >
-                      <img src={uiThumbs.hair[i]} alt="" className="w-9 h-9 object-contain shrink-0" />
-                      <span className="truncate">{n}</span>
+                      Sortear tudo
                     </button>
-                  ))}
+                  </div>
+                  <p className="text-[11px] font-bold text-[#7A6244]">
+                    Um clique monta roupa, cenário animado, textura de papel, expressão e capa CTR do episódio.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {COLLECTIONS.map((col) => {
+                      const active =
+                        bgIdx === col.bgIdx &&
+                        outfit.top === col.top &&
+                        outfit.bottom === col.bottom &&
+                        outfit.shoes === col.shoes;
+                      return (
+                        <button
+                          key={col.id}
+                          type="button"
+                          onClick={() => handleApplyCollection(col)}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            active
+                              ? 'border-[#D9484B] bg-[#FBEAE6] ring-2 ring-[#D9484B]/25'
+                              : 'border-[#C9A870] bg-[#FFFDF6] hover:bg-[#F6EAD2]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-xl leading-none">{col.emoji}</span>
+                            <div className="min-w-0">
+                              <span className="block text-xs font-extrabold text-[#4A3826] truncate">{col.name}</span>
+                              <span className="block text-[10px] font-bold text-[#7A6244] truncate">
+                                {BG_NAMES[col.bgIdx]?.name}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div>
-                <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Blusa / Parte de cima</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {NAMES.top.map((n, i) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => handleSetSlot('top', i)}
-                      className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-xs font-extrabold cursor-pointer ${
-                        outfit.top === i
-                          ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
-                          : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
-                      }`}
-                    >
-                      <img src={uiThumbs.top[i]} alt="" className="w-9 h-9 object-contain shrink-0" />
-                      <span className="truncate">{n}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {/* SUBTAB 2: SKIN, EXPRESSIONS, 12 PAPER PATTERNS, 16 TOPS, 14 BOTTOMS, 12 SHOES */}
+              {wardrobeSub === 'clothes' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-4">
+                  {/* Skin & Expression */}
+                  <div className="grid grid-cols-1 gap-3">
+                    <div>
+                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Tom de Pele (6)</p>
+                      <div className="grid grid-cols-6 gap-1.5">
+                        {SKIN_TONES.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            title={st.name}
+                            onClick={() => handleUpdateAppearance({ skinTone: st.id })}
+                            className={`h-8 rounded-xl border-2 transition-transform cursor-pointer ${
+                              outfit.skinTone === st.id
+                                ? 'border-[#33507E] scale-105 ring-2 ring-[#33507E]/30'
+                                : 'border-white shadow-sm'
+                            }`}
+                            style={{ backgroundColor: st.base }}
+                          />
+                        ))}
+                      </div>
+                    </div>
 
-              <div>
-                <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Saia / Calça</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {NAMES.bottom.map((n, i) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => handleSetSlot('bottom', i)}
-                      className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-xs font-extrabold cursor-pointer ${
-                        outfit.bottom === i
-                          ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
-                          : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
-                      }`}
-                    >
-                      <img src={uiThumbs.bottom[i]} alt="" className="w-9 h-9 object-contain shrink-0" />
-                      <span className="truncate">{n}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+                    <div>
+                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Expressão Facial (6)</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {EXPRESSIONS.map((ex) => (
+                          <button
+                            key={ex.id}
+                            type="button"
+                            onClick={() => handleUpdateAppearance({ expression: ex.id })}
+                            className={`py-1.5 px-2 rounded-xl border text-[11px] font-extrabold cursor-pointer truncate ${
+                              outfit.expression === ex.id
+                                ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                                : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                            }`}
+                          >
+                            {ex.emoji} {ex.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-              <div>
-                <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Sapatos (encaixe anatômico)</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {NAMES.shoes.map((n, i) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => handleSetSlot('shoes', i)}
-                      className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-xs font-extrabold cursor-pointer ${
-                        outfit.shoes === i
-                          ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
-                          : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
-                      }`}
-                    >
-                      <img src={uiThumbs.shoes[i]} alt="" className="w-9 h-9 object-contain shrink-0" />
-                      <span className="truncate">{n}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <p className="text-[11px] font-extrabold text-[#7A6244] flex items-center gap-1">
+                          <Palette className="w-3.5 h-3.5 text-[#D9484B]" /> 12 Padrões de Papel
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleRandomPattern}
+                          className="text-[11px] font-extrabold text-[#33507E] hover:underline cursor-pointer"
+                        >
+                          Sortear Padrão
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {PAPER_PATTERNS.map((pat) => (
+                          <button
+                            key={pat.id}
+                            type="button"
+                            onClick={() => handleUpdateAppearance({ paperPattern: pat.id })}
+                            className={`flex items-center gap-1.5 py-1.5 px-2 rounded-xl border text-[10.5px] font-extrabold cursor-pointer ${
+                              outfit.paperPattern === pat.id
+                                ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                                : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                            }`}
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-[#B9945F] shrink-0"
+                              style={{ backgroundColor: pat.swatch }}
+                            />
+                            <span className="truncate">{pat.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
 
-              <div>
-                <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Acessórios</p>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {ACC_KEYS.map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => handleToggleAcc(k)}
-                      className={`flex flex-col items-center gap-1 p-1.5 rounded-xl border text-[10px] font-extrabold cursor-pointer ${
-                        outfit.acc[k]
-                          ? 'bg-[#E4F4EA] border-[#5FA383] text-[#2E5B44]'
-                          : 'bg-[#FFFDF6] border-[#C9A870] text-[#7A6244]'
-                      }`}
-                    >
-                      <img src={uiThumbs.acc[k]} alt="" className="w-8 h-8 object-contain" />
-                      <span className="truncate w-full text-center">{NAMES.acc[k]}</span>
-                    </button>
-                  ))}
+                  {/* 16 Tops */}
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5 flex items-center gap-1">
+                      <Shirt className="w-3.5 h-3.5 text-[#D9484B]" /> 16 Blusas &amp; Vestidos
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TOP_NAMES.map((n, i) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => handleSetSlot('top', i)}
+                          className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer ${
+                            outfit.top === i
+                              ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                              : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                          }`}
+                        >
+                          <img src={uiThumbs.top[i]} alt="" className="w-8 h-8 object-contain shrink-0" />
+                          <span className="truncate">{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 14 Bottoms */}
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">14 Saias &amp; Calças</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {BOTTOM_NAMES.map((n, i) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => handleSetSlot('bottom', i)}
+                          className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer ${
+                            outfit.bottom === i
+                              ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                              : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                          }`}
+                        >
+                          <img src={uiThumbs.bottom[i]} alt="" className="w-8 h-8 object-contain shrink-0" />
+                          <span className="truncate">{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 12 Shoes */}
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">12 Sapatos (encaixe nos pés)</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {SHOE_NAMES.map((n, i) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => handleSetSlot('shoes', i)}
+                          className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer ${
+                            outfit.shoes === i
+                              ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                              : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                          }`}
+                        >
+                          <img src={uiThumbs.shoes[i]} alt="" className="w-8 h-8 object-contain shrink-0" />
+                          <span className="truncate">{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* SUBTAB 3: 12 SHAPES × 8 COLORS = 96 HAIRS + 20 PRESETS */}
+              {wardrobeSub === 'hair' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-[#4A3826]">
+                      Cabelos: 12 Formas × 8 Cores (96)
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSetHair(Math.floor(Math.random() * 12), Math.floor(Math.random() * 8))
+                      }
+                      className="text-xs font-extrabold text-[#33507E] hover:underline cursor-pointer"
+                    >
+                      Sortear Cabelo
+                    </button>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">1. Cor do Cabelo (8)</p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {HAIR_COLORS.map((hc) => (
+                        <button
+                          key={hc.id}
+                          type="button"
+                          onClick={() => handleSetHair(outfit.hairShape, hc.id)}
+                          className={`flex items-center gap-1.5 py-1.5 px-2 rounded-xl border text-[10.5px] font-extrabold cursor-pointer ${
+                            outfit.hairColor === hc.id
+                              ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                              : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-white shadow-sm shrink-0"
+                            style={{
+                              background: hc.rainbow
+                                ? 'linear-gradient(135deg,#FF5A7A,#FFD166,#5CE1B5,#58B4F2)'
+                                : hc.main,
+                            }}
+                          />
+                          <span className="truncate">{hc.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">2. Desenho / Forma (12)</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {HAIR_SHAPES.map((shapeName, idx) => (
+                        <button
+                          key={shapeName}
+                          type="button"
+                          onClick={() => handleSetHair(idx, outfit.hairColor)}
+                          className={`py-2 px-2.5 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer ${
+                            outfit.hairShape === idx
+                              ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          {shapeName}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">20 Estilos Prontos</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {HAIR_PRESETS.map((p, idx) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleSetHair(p.shape, p.color)}
+                          className={`flex items-center gap-2 p-1.5 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer ${
+                            outfit.hairShape === p.shape && outfit.hairColor === p.color
+                              ? 'border-[#33507E] bg-[#EAF1F9] text-[#24395C]'
+                              : 'border-[#C9A870] bg-[#FFFDF6] text-[#4A3826]'
+                          }`}
+                        >
+                          <img src={uiThumbs.hairPresets[idx]} alt="" className="w-8 h-8 object-contain shrink-0" />
+                          <span className="truncate">{p.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SUBTAB 4: 25 ACCESSORIES */}
+              {wardrobeSub === 'acc' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-[#4A3826]">25 Acessórios de Papel</h2>
+                    <button
+                      type="button"
+                      onClick={handleClearAcc}
+                      className="text-xs font-extrabold text-[#D9484B] hover:underline cursor-pointer"
+                    >
+                      Limpar tudo
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {ACC_KEYS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => handleToggleAcc(k)}
+                        className={`flex flex-col items-center gap-1 p-1.5 rounded-xl border text-[10.5px] font-extrabold cursor-pointer ${
+                          outfit.acc[k]
+                            ? 'bg-[#E4F4EA] border-[#5FA383] text-[#2E5B44]'
+                            : 'bg-[#FFFDF6] border-[#C9A870] text-[#7A6244]'
+                        }`}
+                      >
+                        <img src={uiThumbs.acc[k]} alt="" className="w-8 h-8 object-contain" />
+                        <span className="truncate w-full text-center">{ACC_META[k].label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1619,7 +2527,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Format */}
               <div>
                 <p className="text-[11px] font-extrabold text-[#7A6244] mb-1">Formato da Capa</p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1648,7 +2555,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Templates */}
               <div>
                 <p className="text-[11px] font-extrabold text-[#7A6244] mb-1">Modelo de Alto Clique</p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1676,7 +2582,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Palettes */}
               <div>
                 <p className="text-[11px] font-extrabold text-[#7A6244] mb-1">Fundo Sunburst Kids</p>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1705,7 +2610,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Pose */}
               <div>
                 <p className="text-[11px] font-extrabold text-[#7A6244] mb-1">Pose da Boneca</p>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -1732,7 +2636,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Copy Controls */}
               <div className="space-y-2">
                 <div>
                   <label className="text-[11px] font-extrabold text-[#7A6244] block mb-1">Título Principal (3D)</label>
@@ -1765,7 +2668,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Toggles */}
               <div className="flex flex-wrap gap-3 text-xs font-bold text-[#4A3826]">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -1798,7 +2700,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Quick Presets */}
               <div className="flex flex-wrap gap-1.5">
                 {THUMB_PRESETS.map((p) => (
                   <button
@@ -1840,6 +2741,44 @@ export default function App() {
                 )}
               </div>
             </div>
+          )}
+
+          {/* TAB: SEQUENCE BUILDER (UP TO 10 DOLLS) */}
+          {activeTab === 'sequences' && (
+            <SequenceBuilderPanel
+              sequences={sequences}
+              selectedSeqId={selectedSeqId}
+              activePlayIndex={activeSeqIndex}
+              sequencePlayActive={sequencePlayActive}
+              showSeqBanner={showSeqBanner}
+              layoutMode={layoutMode}
+              fpsSel={fpsSel}
+              includeAudio={includeAudio}
+              codecMime={codecMime}
+              recPhase={recPhase}
+              recLabel={recLabel}
+              recProgress={recProgress}
+              downloadUrl={downloadUrl}
+              downloadName={downloadName}
+              onToggleBanner={setShowSeqBanner}
+              onSetFps={setFpsSel}
+              onSetIncludeAudio={setIncludeAudio}
+              onAddCurrent={handleAddCurrentToSequence}
+              onUpdateSelectedFromStage={handleUpdateSelectedFromStage}
+              onSelectItem={handleSelectSequenceItem}
+              onUpdateItem={handleUpdateSequenceItem}
+              onMoveItem={handleMoveSequenceItem}
+              onDuplicateItem={handleDuplicateSequenceItem}
+              onDeleteItem={handleDeleteSequenceItem}
+              onFillCollections10={handleFillCollections10}
+              onGenerateRandom10={handleGenerateRandom10}
+              onClearAll={handleClearSequences}
+              onStartSequencePlay={handleStartSequencePlay}
+              onStopSequencePlay={handleStopSequencePlay}
+              onExportSequenceVideo={startSequenceExport}
+              onCancelExport={cancelExport}
+              onToast={showToast}
+            />
           )}
 
           {/* TAB 4: YOUTUBE KIDS PRE-BUILT SEO */}
