@@ -3,9 +3,11 @@ import {
   ACC_META,
   BG_NAMES,
   BOTTOM_NAMES,
+  DOLL_BASE_DEFS,
   HAIR_COLORS,
   HAIR_SHAPES,
   PAPER_PATTERNS,
+  PET_DEFS,
   SHOE_NAMES,
   TOP_NAMES,
 } from './collections';
@@ -92,6 +94,8 @@ export function buildYouTubeKidsSeo(params: {
   const shoes = SHOE_NAMES[outfit.shoes] ?? SHOE_NAMES[0];
   const scenario = BG_NAMES[bgIdx]?.name ?? BG_NAMES[0].name;
   const patternName = PAPER_PATTERNS.find((p) => p.id === outfit.paperPattern)?.name ?? 'Liso Craft';
+  const baseName = DOLL_BASE_DEFS.find((b) => b.id === outfit.dollBase)?.name ?? 'Clássica';
+  const petName = PET_DEFS.find((p) => p.id === outfit.pet)?.name ?? 'Sem Pet';
   const activeAcc = ACC_KEYS.filter((k) => outfit.acc[k]).map((k) => ACC_META[k].label.toLowerCase());
 
   const accSummary = activeAcc.length > 0 ? activeAcc.join(', ') : 'acessórios secretos';
@@ -182,11 +186,12 @@ export function buildYouTubeKidsSeo(params: {
   const descriptionLines = [
     hook,
     '',
-    `Neste vídeo do canal ${channel}, preparamos um visual super criativo para a ${doll}:`,
+    `Neste vídeo do canal ${channel}, preparamos um visual super criativo para a ${doll} (${baseName}):`,
     `- Cabelo: ${hair}`,
     `- Roupa: ${top} e ${bottom}`,
     `- Calçado: ${shoes}`,
     `- Acessórios: ${accSummary}`,
+    ...(outfit.pet && outfit.pet !== 'none' ? [`- Pet de Papel: ${petName}`] : []),
     `- Papel & Textura: ${patternName}`,
     `- Cenário: ${scenario}`,
     chaptersText,

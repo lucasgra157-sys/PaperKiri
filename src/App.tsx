@@ -29,11 +29,15 @@ import {
   BG_NAMES,
   BOTTOM_NAMES,
   COLLECTIONS,
+  DOLL_BASE_DEFS,
   EXPRESSIONS,
+  GAME_MODES,
   HAIR_COLORS,
   HAIR_PRESETS,
   HAIR_SHAPES,
+  IDLE_POSES,
   PAPER_PATTERNS,
+  PET_DEFS,
   SHOE_NAMES,
   SKIN_TONES,
   TOP_NAMES,
@@ -75,13 +79,17 @@ import {
   MAX_SEQUENCE_ITEMS,
   type AccKey,
   type AnimConfig,
+  type DollBaseId,
   type DollSequenceItem,
   type EntryAnimStyle,
   type EpisodeCollection,
   type FinaleAnimStyle,
+  type GameModeId,
   type IdleAnimStyle,
   type LayoutMode,
   type Outfit,
+  type PaperPatternId,
+  type PetId,
   type SlotKey,
   type ThumbPalette,
   type ThumbPose,
@@ -90,7 +98,7 @@ import {
 } from './engine/types';
 
 type StudioTab = 'timeline' | 'wardrobe' | 'sequences' | 'thumbnail' | 'seo' | 'export';
-type TimelineSubTab = 'player' | 'scenes' | 'animations';
+type TimelineSubTab = 'player' | 'modes' | 'scenes' | 'animations';
 type WardrobeSubTab = 'collections' | 'clothes' | 'hair' | 'acc';
 
 interface SwapAnim {
@@ -116,6 +124,24 @@ const THUMB_PRESETS = [
   { label: 'Super Look', headline: 'NOVO LOOK INCRÍVEL!', subline: 'RECORTA E MONTA PASSO A PASSO', badge: 'NOVO VÍDEO!' },
 ];
 
+function normalizeOutfit(raw: Partial<Outfit> | undefined): Outfit {
+  const base = createDefaultOutfit();
+  if (!raw) return base;
+  const acc = { ...base.acc };
+  if (raw.acc) {
+    for (const k of ACC_KEYS) {
+      if (typeof raw.acc[k] === 'boolean') acc[k] = raw.acc[k];
+    }
+  }
+  return {
+    ...base,
+    ...raw,
+    dollBase: raw.dollBase ?? 'classic',
+    pet: raw.pet ?? 'none',
+    acc,
+  };
+}
+
 function createDefaultOutfit(): Outfit {
   const acc = Object.fromEntries(ACC_KEYS.map((k) => [k, false])) as Record<AccKey, boolean>;
   acc.hat = true;
@@ -131,6 +157,8 @@ function createDefaultOutfit(): Outfit {
     skinTone: 1,
     expression: 'happy',
     paperPattern: 'plain',
+    dollBase: 'classic',
+    pet: 'none',
     acc,
   };
 }
@@ -155,6 +183,8 @@ function collectionToSequenceItem(col: EpisodeCollection, durationSec = 20, skin
       skinTone,
       expression: col.expression,
       paperPattern: col.paperPattern,
+      dollBase: col.dollBase ?? 'classic',
+      pet: col.pet ?? 'none',
       acc,
     },
     animCfg: {
@@ -172,7 +202,10 @@ function loadInitialSequences(): DollSequenceItem[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.slice(0, MAX_SEQUENCE_ITEMS);
+        return parsed.slice(0, MAX_SEQUENCE_ITEMS).map((item: DollSequenceItem) => ({
+          ...item,
+          outfit: normalizeOutfit(item.outfit),
+        }));
       }
     }
   } catch {
@@ -264,7 +297,18 @@ export default function App() {
   const [activeSeqIndex, setActiveSeqIndex] = useState<number | null>(null);
   const [showSeqBanner, setShowSeqBanner] = useState(true);
 
+  const [gameMode, setGameMode] = useState<GameModeId>('free');
+  const [battleRival, setBattleRival] = useState<Outfit>(() => randOutfit(mulberry(424242)));
+  const [battleWinner, setBattleWinner] = useState<'player' | 'rival' | null>(null);
+  const [mysteryRevealed, setMysteryRevealed] = useState(5);
+  const [speedrunLeft, setSpeedrunLeft] = useState(45);
+  const [speedrunRunning, setSpeedrunRunning] = useState(false);
+  const [challengePaper, setChallengePaper] = useState<PaperPatternId>('holographic');
+  const [storyLine, setStoryLine] = useState('A bonequinha recebeu um convite mágico para o baile de origami!');
+  const [runwayScore, setRunwayScore] = useState<number | null>(null);
+
   const sprRef = useRef<SpriteBank | null>(null);
+  const rivalSprRef = useRef<SpriteBank | null>(null);
   const dustRef = useRef<DustBit[]>([]);
   const audioRef = useRef<StudioAudio>(new StudioAudio());
 
@@ -282,6 +326,16 @@ export default function App() {
     outfit: cloneOutfit(outfit),
     animCfg: { ...animCfg },
     reactions: {} as { hair?: number; bottom?: number },
+    gameMode: 'free' as GameModeId,
+    battleRival: cloneOutfit(battleRival),
+    battleWinner: null as 'player' | 'rival' | null,
+    mysteryRevealed: 5,
+    speedrunLeft: 45,
+    speedrunRunning: false,
+    challengePaper: 'holographic' as PaperPatternId,
+    storyLine: 'A bonequinha recebeu um convite mágico para o baile de origami!',
+    runwayScore: null as number | null,
+    photoFlash: 0,
     seqPlay: {
       active: false,
       items: [] as DollSequenceItem[],
@@ -363,7 +417,15 @@ export default function App() {
     const S = sprRef.current;
     return {
       top: S.tops.map((t) =>
-        thumbOf([t.main, ...(t.puffSleeve ? [t.puffSleeve] : []), ...(t.sleeveU ? [t.sleeveU, t.sleeveL!] : [])], 48)
+        thumbOf(
+          [
+            t.main,
+            ...(t.puffSleeve ? [t.puffSleeve] : []),
+            ...(t.sleeveU ? [t.sleeveU] : []),
+            ...(t.sleeveL ? [t.sleeveL] : []),
+          ],
+          48
+        )
       ),
       bottom: S.bots.map((b) => thumbOf(b, 48)),
       shoes: S.shoes.map((s) => thumbOf(s, 48)),
@@ -403,6 +465,7 @@ export default function App() {
   // Init sprites + dust + audio
   useEffect(() => {
     sprRef.current = buildSpriteBank(outfit.skinTone, outfit.paperPattern);
+    rivalSprRef.current = buildSpriteBank(battleRival.skinTone, battleRival.paperPattern);
     const m = stageMetrics('youtube16x9');
     dustRef.current = createDust(m.cw, m.ch);
     audioRef.current.bindPlayingCheck(() => simRef.current.playing);
@@ -413,6 +476,10 @@ export default function App() {
         .then(() => {
           clearBackgroundCaches();
           sprRef.current = buildSpriteBank(simRef.current.outfit.skinTone, simRef.current.outfit.paperPattern);
+          rivalSprRef.current = buildSpriteBank(
+            simRef.current.battleRival.skinTone,
+            simRef.current.battleRival.paperPattern
+          );
           setSpriteVersion((v) => v + 1);
         })
         .catch(() => {});
@@ -687,6 +754,18 @@ export default function App() {
       }
       const cx = cv.getContext('2d')!;
 
+      if (sim.gameMode === 'speedrun' && sim.speedrunRunning && sim.speedrunLeft > 0) {
+        sim.speedrunLeft = Math.max(0, sim.speedrunLeft - dt);
+        if (sim.speedrunLeft === 0) {
+          sim.speedrunRunning = false;
+          audioRef.current.tada();
+          celebrate(m.rootX, m.rootY - 120, 26);
+        }
+      }
+      if (sim.photoFlash > 0) {
+        sim.photoFlash = Math.max(0, sim.photoFlash - dt * 2.4);
+      }
+
       const perf = performance.now() / 1000;
       for (let i = sim.swaps.length - 1; i >= 0; i--) {
         if (perf >= sim.swaps[i].t0 + sim.swaps[i].dur) {
@@ -851,20 +930,45 @@ export default function App() {
       drawSceneLiveEffects(cx, sim.bg, sim.layout, sim.amb, sim.t);
       drawRaysAndDust(cx, m.cw, m.ch, sim.amb, dustRef.current);
 
-      if (sim.layout === 'youtube16x9') {
+      if (sim.layout === 'youtube16x9' && sim.gameMode !== 'battle') {
         drawStageLeftRightWidgets(cx, SPR, sim.outfit, sim.t);
       }
 
-      const P = computePose(sim.t, sim.amb, sim.cycle, m.rootX, m.rootY, m.scale, sim.animCfg, sim.bg, sim.reactions);
+      const isBattle = sim.gameMode === 'battle';
+      const isMystery = sim.gameMode === 'mystery';
+      const battleOffset = isBattle ? (sim.layout === 'youtube16x9' ? 275 : 175) * m.scale : 0;
+      const dollScale = isBattle ? (sim.layout === 'youtube16x9' ? m.scale * 0.92 : m.scale * 0.8) : m.scale;
+      const playerX = m.rootX - battleOffset;
 
-      // Ground shadow
-      const gs = Math.max(0.45, 1 + P.hopY / 500) * m.scale;
-      const gx = m.rootX + (P.spinP > 0 && P.spinP < 1 ? Math.sin(P.spinAng) * 30 * m.scale : 0);
+      const P = computePose(sim.t, sim.amb, sim.cycle, playerX, m.rootY, dollScale, sim.animCfg, sim.bg, sim.reactions);
+
+      // Runway spotlights
+      if (sim.gameMode === 'runway') {
+        cx.save();
+        for (const sx of [m.cw * 0.25, m.cw * 0.75]) {
+          const beam = cx.createLinearGradient(sx, 0, m.rootX, m.groundY);
+          beam.addColorStop(0, 'rgba(255,244,185,0.34)');
+          beam.addColorStop(1, 'rgba(255,244,185,0)');
+          cx.fillStyle = beam;
+          cx.beginPath();
+          cx.moveTo(sx - 40, 0);
+          cx.lineTo(sx + 40, 0);
+          cx.lineTo(m.rootX + 220 * m.scale, m.groundY);
+          cx.lineTo(m.rootX - 220 * m.scale, m.groundY);
+          cx.closePath();
+          cx.fill();
+        }
+        cx.restore();
+      }
+
+      // Ground shadow (player)
+      const gs = Math.max(0.45, 1 + P.hopY / 500) * dollScale;
+      const gx = playerX + (P.spinP > 0 && P.spinP < 1 ? Math.sin(P.spinAng) * 30 * dollScale : 0);
       cx.save();
       cx.translate(gx, m.groundY);
       cx.scale(1, 0.26);
       const sg = cx.createRadialGradient(0, 0, 20, 0, 0, 260 * gs);
-      sg.addColorStop(0, `rgba(60,40,20,${(0.3 * Math.min(1, gs / m.scale)).toFixed(3)})`);
+      sg.addColorStop(0, `rgba(60,40,20,${(0.3 * Math.min(1, gs / dollScale)).toFixed(3)})`);
       sg.addColorStop(1, 'rgba(60,40,20,0)');
       cx.fillStyle = sg;
       cx.beginPath();
@@ -872,23 +976,106 @@ export default function App() {
       cx.fill();
       cx.restore();
 
+      const mysteryAllow = (tier: number) => !isMystery || sim.mysteryRevealed >= tier;
+
       renderDollCharacter(
         cx,
         SPR,
         P,
         sim.outfit,
         {
-          hairOn: slotPhase('hair') === 'on' && !swapFor('hair'),
-          topOn: slotPhase('top') === 'on' && !swapFor('top'),
-          botOn: slotPhase('bottom') === 'on' && !swapFor('bottom'),
-          shoeLOn: slotPhase('shoeL') === 'on' && !swapFor('shoeL'),
-          shoeROn: slotPhase('shoeR') === 'on' && !swapFor('shoeR'),
-          accOn: (k) => slotPhase(k) === 'on' && !swapFor(k),
+          hairOn: mysteryAllow(1) && slotPhase('hair') === 'on' && !swapFor('hair'),
+          topOn: mysteryAllow(2) && slotPhase('top') === 'on' && !swapFor('top'),
+          botOn: mysteryAllow(3) && slotPhase('bottom') === 'on' && !swapFor('bottom'),
+          shoeLOn: mysteryAllow(4) && slotPhase('shoeL') === 'on' && !swapFor('shoeL'),
+          shoeROn: mysteryAllow(4) && slotPhase('shoeR') === 'on' && !swapFor('shoeR'),
+          accOn: (k) => mysteryAllow(5) && slotPhase(k) === 'on' && !swapFor(k),
           wob,
         },
         sim.t,
         sim.amb
       );
+
+      // Battle Rival Doll on the right
+      if (isBattle && rivalSprRef.current) {
+        const rivalX = m.rootX + battleOffset;
+        const PR = computePose(
+          Math.max(48, sim.t),
+          sim.amb + 1.4,
+          sim.cycle + 1,
+          rivalX,
+          m.rootY,
+          dollScale,
+          sim.animCfg,
+          sim.bg,
+          {}
+        );
+        cx.save();
+        cx.translate(rivalX, m.groundY);
+        cx.scale(1, 0.26);
+        const sgr = cx.createRadialGradient(0, 0, 20, 0, 0, 250 * dollScale);
+        sgr.addColorStop(0, 'rgba(60,40,20,0.28)');
+        sgr.addColorStop(1, 'rgba(60,40,20,0)');
+        cx.fillStyle = sgr;
+        cx.beginPath();
+        cx.arc(0, 0, 250 * dollScale, 0, Math.PI * 2);
+        cx.fill();
+        cx.restore();
+
+        renderDollCharacter(
+          cx,
+          rivalSprRef.current,
+          PR,
+          sim.battleRival,
+          {
+            hairOn: true,
+            topOn: true,
+            botOn: true,
+            shoeLOn: true,
+            shoeROn: true,
+            accOn: (k) => sim.battleRival.acc[k],
+            wob: () => ({ r: 0, s: 1 }),
+          },
+          Math.max(48, sim.t),
+          sim.amb + 1.4
+        );
+
+        // VS Medallion & Winner Banner
+        cx.save();
+        cx.translate(m.rootX, m.rootY - 70 * m.scale);
+        cx.fillStyle = '#D9484B';
+        cx.strokeStyle = '#FFF9EC';
+        cx.lineWidth = 6;
+        cx.beginPath();
+        cx.arc(0, 0, 44 * m.scale, 0, Math.PI * 2);
+        cx.fill();
+        cx.stroke();
+        cx.fillStyle = '#FFF9EC';
+        cx.font = `800 ${Math.round(30 * m.scale)}px "Baloo 2", sans-serif`;
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText('VS', 0, 2);
+        cx.restore();
+
+        if (sim.battleWinner) {
+          const wx = sim.battleWinner === 'player' ? playerX : rivalX;
+          cx.save();
+          cx.translate(wx, m.rootY - 460 * dollScale);
+          cx.fillStyle = '#FFE066';
+          cx.strokeStyle = '#9C6F1E';
+          cx.lineWidth = 4;
+          cx.beginPath();
+          cx.roundRect(-115 * m.scale, -26 * m.scale, 230 * m.scale, 52 * m.scale, 16);
+          cx.fill();
+          cx.stroke();
+          cx.fillStyle = '#4A3826';
+          cx.font = `800 ${Math.round(24 * m.scale)}px "Baloo 2", sans-serif`;
+          cx.textAlign = 'center';
+          cx.textBaseline = 'middle';
+          cx.fillText('👑 CAMPEÃ!', 0, 2);
+          cx.restore();
+        }
+      }
 
       if (sim.cycle > 0 && sim.t < 1.5 && sim.prevOutfit) {
         for (const ex of sim.exits) {
@@ -951,9 +1138,98 @@ export default function App() {
         }
       }
 
-      drawHairSelectionCards(cx, SPR, sim.t, sim.amb, sim.outfit, sim.layout);
+      if (!isBattle && !isMystery) {
+        drawHairSelectionCards(cx, SPR, sim.t, sim.amb, sim.outfit, sim.layout);
+      }
       drawParticlesAndFx(cx, sim.particles, sim.rings, sim.sparks);
       drawFinaleOverlay(cx, SPR, sim.t, m.cw, m.ch, m.scale, sim.animCfg.finaleStyle);
+
+      // Interactive Game Mode Stage Overlays
+      if (isMystery && sim.mysteryRevealed < 5) {
+        const labels = ['💇 Cabelo', '👗 Blusa', '🩳 Saia', '👠 Sapatos', '🎀 Extras'];
+        cx.save();
+        const boxW = 128 * m.scale;
+        const gap = 16 * m.scale;
+        const startX = m.rootX - ((labels.length - 1) * (boxW + gap)) / 2;
+        labels.forEach((lbl, idx) => {
+          const open = sim.mysteryRevealed >= idx + 1;
+          const bx = startX + idx * (boxW + gap);
+          const by = 82 * m.scale;
+          cx.fillStyle = open ? '#E4F4EA' : '#F4D89C';
+          cx.strokeStyle = open ? '#5FA383' : '#9E7334';
+          cx.lineWidth = 4;
+          cx.beginPath();
+          cx.roundRect(bx - boxW / 2, by - 28 * m.scale, boxW, 56 * m.scale, 14);
+          cx.fill();
+          cx.stroke();
+          cx.fillStyle = open ? '#2E5B44' : '#4A3826';
+          cx.font = `800 ${Math.round(18 * m.scale)}px "Baloo 2", sans-serif`;
+          cx.textAlign = 'center';
+          cx.textBaseline = 'middle';
+          cx.fillText(open ? lbl : '🎁 ?', bx, by + 1);
+        });
+        cx.restore();
+      }
+
+      if (sim.gameMode === 'speedrun') {
+        cx.save();
+        cx.translate(m.cw - 160 * m.scale, 76 * m.scale);
+        cx.fillStyle = sim.speedrunLeft <= 10 ? '#D9484B' : '#FFF9EC';
+        cx.strokeStyle = '#9C6F1E';
+        cx.lineWidth = 4;
+        cx.beginPath();
+        cx.roundRect(-110 * m.scale, -30 * m.scale, 220 * m.scale, 60 * m.scale, 18);
+        cx.fill();
+        cx.stroke();
+        cx.fillStyle = sim.speedrunLeft <= 10 ? '#FFF9EC' : '#4A3826';
+        cx.font = `800 ${Math.round(28 * m.scale)}px "Baloo 2", sans-serif`;
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText(`⏱️ ${Math.ceil(sim.speedrunLeft)}s`, 0, 2);
+        cx.restore();
+      }
+
+      if (sim.gameMode === 'story' && sim.storyLine) {
+        cx.save();
+        const bw = Math.min(m.cw * 0.78, 720 * m.scale);
+        cx.translate(m.rootX, 82 * m.scale);
+        cx.fillStyle = '#FFFDF6';
+        cx.strokeStyle = '#B9945F';
+        cx.lineWidth = 4;
+        cx.beginPath();
+        cx.roundRect(-bw / 2, -34 * m.scale, bw, 68 * m.scale, 20);
+        cx.fill();
+        cx.stroke();
+        cx.fillStyle = '#4A3826';
+        cx.font = `800 ${Math.round(21 * m.scale)}px "Baloo 2", sans-serif`;
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText(`📖 ${sim.storyLine}`, 0, 2, bw - 36);
+        cx.restore();
+      }
+
+      if (sim.gameMode === 'runway' && sim.runwayScore !== null) {
+        cx.save();
+        cx.translate(m.rootX, 86 * m.scale);
+        cx.fillStyle = '#FFE680';
+        cx.strokeStyle = '#A8741E';
+        cx.lineWidth = 5;
+        cx.beginPath();
+        cx.roundRect(-170 * m.scale, -34 * m.scale, 340 * m.scale, 68 * m.scale, 20);
+        cx.fill();
+        cx.stroke();
+        cx.fillStyle = '#4A3826';
+        cx.font = `800 ${Math.round(30 * m.scale)}px "Baloo 2", sans-serif`;
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText(`⭐ NOTA ${sim.runwayScore} / 10`, 0, 2);
+        cx.restore();
+      }
+
+      if (sim.photoFlash > 0) {
+        cx.fillStyle = `rgba(255,255,255,${sim.photoFlash.toFixed(3)})`;
+        cx.fillRect(0, 0, m.cw, m.ch);
+      }
 
       if (sim.seqPlay.active && sim.seqPlay.showBanner && sim.seqPlay.items[sim.seqPlay.index]) {
         const curSeq = sim.seqPlay.items[sim.seqPlay.index];
@@ -964,6 +1240,10 @@ export default function App() {
         uiLast = now;
         if (!sim.scrubbing) setCurrentTime(sim.t);
         setStageIdx(stageIndexAt(sim.t));
+        if (sim.gameMode === 'speedrun') {
+          setSpeedrunLeft(Math.ceil(sim.speedrunLeft));
+          setSpeedrunRunning(sim.speedrunRunning);
+        }
         if (recRef.current.phase === 'rec') {
           setRecElapsed(recRef.current.elapsed);
           setRecProgress(clamp01(recRef.current.elapsed / recRef.current.dur));
@@ -1024,11 +1304,18 @@ export default function App() {
     setOutfit(cloneOutfit(sim.outfit));
   };
 
-  const handleUpdateAppearance = (patch: Partial<Pick<Outfit, 'skinTone' | 'expression' | 'paperPattern'>>) => {
+  const handleUpdateAppearance = (
+    patch: Partial<Pick<Outfit, 'skinTone' | 'expression' | 'paperPattern' | 'dollBase' | 'pet'>>
+  ) => {
     audioRef.current.uiTick();
     const sim = simRef.current;
+    const needRebuild =
+      (patch.skinTone !== undefined && patch.skinTone !== sim.outfit.skinTone) ||
+      (patch.paperPattern !== undefined && patch.paperPattern !== sim.outfit.paperPattern);
     Object.assign(sim.outfit, patch);
-    sprRef.current = buildSpriteBank(sim.outfit.skinTone, sim.outfit.paperPattern);
+    if (needRebuild) {
+      sprRef.current = buildSpriteBank(sim.outfit.skinTone, sim.outfit.paperPattern);
+    }
     setOutfit(cloneOutfit(sim.outfit));
   };
 
@@ -1039,6 +1326,101 @@ export default function App() {
     handleUpdateAppearance({ paperPattern: next.id });
     audioRef.current.sparkle();
     showToast(`Padrão de papel sorteado: ${next.name}`);
+  };
+
+  const STORY_PROMPTS = [
+    'A bonequinha recebeu um convite mágico para o baile de origami!',
+    'Hoje tem show de K-Pop com lightstick e chuva de estrelas!',
+    'Alerta de missão espacial: capivara astronauta pronta para decolar!',
+    'Festival das cerejeiras: hora de abrir o leque de papel sakura!',
+    'Festa junina no ateliê com fogueira, bandeirolas e chapéu de palha!',
+    'A bonequinha encontrou um dragãozinho de papel no reino encantado!',
+  ];
+
+  const handleActivateMode = (mode: GameModeId) => {
+    audioRef.current.sparkle();
+    const sim = simRef.current;
+    sim.gameMode = mode;
+    setGameMode(mode);
+    setStagePreview('animation');
+    sim.t = Math.max(sim.t, 49);
+    setCurrentTime(sim.t);
+
+    if (mode === 'battle') {
+      const rival = randOutfit(mulberry((Math.random() * 1e9) | 0));
+      sim.battleRival = cloneOutfit(rival);
+      sim.battleWinner = null;
+      rivalSprRef.current = buildSpriteBank(rival.skinTone, rival.paperPattern);
+      setBattleRival(rival);
+      setBattleWinner(null);
+      showToast('Batalha de Looks ativada! Vote na campeã.');
+    } else if (mode === 'mystery') {
+      const hidden = randOutfit(mulberry((Math.random() * 1e9) | 0));
+      sim.outfit = cloneOutfit(hidden);
+      sprRef.current = buildSpriteBank(hidden.skinTone, hidden.paperPattern);
+      setOutfit(cloneOutfit(hidden));
+      sim.mysteryRevealed = 0;
+      setMysteryRevealed(0);
+      showToast('Look Misterioso! Abra as 5 caixinhas surpresa.');
+    } else if (mode === 'roulette') {
+      handleRandomLook();
+      sim.t = 50;
+    } else if (mode === 'runway') {
+      sim.runwayScore = 10;
+      setRunwayScore(10);
+      handleUpdateAnimCfg({ idleStyle: 'runwayPose', finaleStyle: 'runway' });
+      showToast('Desfile na passarela iniciado!');
+    } else if (mode === 'colorChallenge') {
+      const pick = PAPER_PATTERNS[Math.floor(Math.random() * PAPER_PATTERNS.length)].id;
+      sim.challengePaper = pick;
+      setChallengePaper(pick);
+      showToast(`Desafio: monte um look usando o papel ${PAPER_PATTERNS.find((p) => p.id === pick)?.name}!`);
+    } else if (mode === 'speedrun') {
+      sim.speedrunLeft = 45;
+      sim.speedrunRunning = true;
+      setSpeedrunLeft(45);
+      setSpeedrunRunning(true);
+      showToast('Speedrun de 45 segundos iniciado!');
+    } else if (mode === 'story') {
+      const line = STORY_PROMPTS[Math.floor(Math.random() * STORY_PROMPTS.length)];
+      sim.storyLine = line;
+      setStoryLine(line);
+      showToast('Modo História ativado!');
+    } else if (mode === 'photoshoot') {
+      sim.photoFlash = 1;
+      handleUpdateAnimCfg({ idleStyle: 'victory', finaleStyle: 'polaroid' });
+      audioRef.current.click();
+      showToast('Estúdio Polaroid pronto! Clique em Fotografar.');
+    } else if (mode === 'chaos') {
+      const crazy = randOutfit(mulberry((Math.random() * 1e9) | 0));
+      sim.outfit = cloneOutfit(crazy);
+      sprRef.current = buildSpriteBank(crazy.skinTone, crazy.paperPattern);
+      setOutfit(cloneOutfit(crazy));
+      handleUpdateAnimCfg({ idleStyle: 'jump', finaleStyle: 'petals' });
+      showToast('Modo Caos Criativo ativado!');
+    } else if (mode === 'origamiPure') {
+      handleUpdateAppearance({ dollBase: 'origamiDoll', paperPattern: 'origami' });
+      handleSetSlot('top', 22);
+      handleSetBg(27);
+      showToast('Kirigami Puro: papel jornal e dobraduras!');
+    } else {
+      showToast('Ateliê Livre ativado.');
+    }
+  };
+
+  const handleUnwrapMystery = () => {
+    const sim = simRef.current;
+    const next = Math.min(5, sim.mysteryRevealed + 1);
+    sim.mysteryRevealed = next;
+    setMysteryRevealed(next);
+    audioRef.current.pop(1);
+    const m = stageMetrics(sim.layout);
+    burstAt({ x: m.rootX, y: m.rootY - 120 * m.scale }, [PAL.gold, PAL.pink, PAL.sky]);
+    if (next === 5) {
+      audioRef.current.tada();
+      celebrate(m.rootX, m.rootY - 100, 22);
+      showToast('Look Misterioso completo revelado!');
+    }
   };
 
   const handleToggleAcc = (key: AccKey) => {
@@ -1091,6 +1473,8 @@ export default function App() {
       skinTone: sim.outfit.skinTone,
       expression: col.expression,
       paperPattern: col.paperPattern,
+      dollBase: col.dollBase ?? 'classic',
+      pet: col.pet ?? 'none',
       acc: accMap,
     };
     sim.outfit = cloneOutfit(nextOutfit);
@@ -1876,23 +2260,24 @@ export default function App() {
             ))}
           </div>
 
-          {/* TAB 1: TIMELINE, 15 SCENES & ANIMATION LIBRARY */}
+          {/* TAB 1: TIMELINE, 11 MODES, 35 SCENES & 16 POSES */}
           {activeTab === 'timeline' && (
             <div className="space-y-3">
               {/* Sub-tabs */}
-              <div className="grid grid-cols-3 gap-1 p-1 bg-[#FFFBF2]/70 border border-[#D9BE93] rounded-xl">
+              <div className="grid grid-cols-4 gap-1 p-1 bg-[#FFFBF2]/70 border border-[#D9BE93] rounded-xl">
                 {(
                   [
-                    ['player', 'Linha do Tempo'],
-                    ['scenes', '15 Cenários'],
-                    ['animations', 'Animações'],
+                    ['player', 'Tempo'],
+                    ['modes', 'Modos (10+)'],
+                    ['scenes', '35 Cenários'],
+                    ['animations', '16 Poses'],
                   ] as [TimelineSubTab, string][]
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setTimelineSub(id)}
-                    className={`py-1.5 px-2 text-[11px] font-extrabold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`py-1.5 px-1 text-[10.5px] font-extrabold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       timelineSub === id
                         ? 'bg-[#33507E] text-[#FFF3E2]'
                         : 'text-[#5C4326] hover:bg-[#F3E4C8]'
@@ -2000,11 +2385,219 @@ export default function App() {
                 </div>
               )}
 
+              {timelineSub === 'modes' && (
+                <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#D9484B]" /> 11 Modos de Jogo &amp; Show
+                    </h2>
+                    <span className="text-[11px] font-extrabold text-[#33507E]">
+                      {GAME_MODES.find((gm) => gm.id === gameMode)?.emoji}{' '}
+                      {GAME_MODES.find((gm) => gm.id === gameMode)?.name}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {GAME_MODES.map((gm) => (
+                      <button
+                        key={gm.id}
+                        type="button"
+                        onClick={() => handleActivateMode(gm.id)}
+                        className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                          gameMode === gm.id
+                            ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                            : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826] hover:bg-[#F6EAD2]'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold truncate">
+                          {gm.emoji} {gm.name}
+                        </div>
+                        <div
+                          className={`text-[10px] font-bold truncate mt-0.5 ${
+                            gameMode === gm.id ? 'text-[#E3ECF9]' : 'text-[#7A6244]'
+                          }`}
+                        >
+                          {gm.desc}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Interactive controls for the selected mode */}
+                  {gameMode === 'battle' && (
+                    <div className="p-2.5 rounded-xl bg-[#FBEAE6] border border-[#D9484B]/40 space-y-2">
+                      <p className="text-xs font-extrabold text-[#4A3826]">Batalha 2 Bonecas no Palco</p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            simRef.current.battleWinner = 'player';
+                            setBattleWinner('player');
+                            audioRef.current.tada();
+                            showToast('Sua boneca venceu a batalha!');
+                          }}
+                          className={`py-1.5 px-2 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                            battleWinner === 'player'
+                              ? 'bg-[#FFE066] border-[#9C6F1E] text-[#4A3826]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          👑 Votar Esquerda
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            simRef.current.battleWinner = 'rival';
+                            setBattleWinner('rival');
+                            audioRef.current.tada();
+                            showToast('Rival venceu a batalha!');
+                          }}
+                          className={`py-1.5 px-2 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                            battleWinner === 'rival'
+                              ? 'bg-[#FFE066] border-[#9C6F1E] text-[#4A3826]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          👑 Votar Direita
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleActivateMode('battle')}
+                        className="w-full py-1.5 rounded-lg bg-[#FFFDF6] border border-[#C9A870] text-xs font-extrabold text-[#33507E] cursor-pointer"
+                      >
+                        Sortear Nova Rival
+                      </button>
+                    </div>
+                  )}
+
+                  {gameMode === 'mystery' && (
+                    <div className="p-2.5 rounded-xl bg-[#F6EAD2] border border-[#C9A870] space-y-2">
+                      <p className="text-xs font-extrabold text-[#4A3826]">
+                        Caixinhas abertas: {mysteryRevealed} / 5
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={mysteryRevealed >= 5}
+                          onClick={handleUnwrapMystery}
+                          className="py-2 px-2 rounded-lg bg-[#D9484B] disabled:opacity-50 text-[#FFF3E2] text-xs font-extrabold cursor-pointer"
+                        >
+                          🎁 Abrir Próxima
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleActivateMode('mystery')}
+                          className="py-2 px-2 rounded-lg bg-[#FFFDF6] border border-[#C9A870] text-xs font-extrabold text-[#4A3826] cursor-pointer"
+                        >
+                          Novo Mistério
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {gameMode === 'colorChallenge' && (
+                    <div className="p-2.5 rounded-xl bg-[#EAF1F9] border border-[#33507E]/30 space-y-2">
+                      <p className="text-xs font-extrabold text-[#24395C]">
+                        Papel do desafio: {PAPER_PATTERNS.find((p) => p.id === challengePaper)?.name}
+                      </p>
+                      <p className="text-[11px] font-bold text-[#4A3826]">
+                        {outfit.paperPattern === challengePaper
+                          ? '✅ Desafio cumprido com sucesso!'
+                          : 'Vá em Roupas → Papéis e aplique esse padrão.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleActivateMode('colorChallenge')}
+                        className="w-full py-1.5 rounded-lg bg-[#FFFDF6] border border-[#C9A870] text-xs font-extrabold text-[#33507E] cursor-pointer"
+                      >
+                        Sortear Outro Papel
+                      </button>
+                    </div>
+                  )}
+
+                  {gameMode === 'speedrun' && (
+                    <div className="p-2.5 rounded-xl bg-[#FBEAE6] border border-[#D9484B]/40 flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#4A3826] tabular-nums">
+                        ⏱️ Restam {speedrunLeft}s {speedrunRunning ? '· Montando!' : '· Finalizado'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleActivateMode('speedrun')}
+                        className="px-3 py-1.5 rounded-lg bg-[#D9484B] text-[#FFF3E2] text-xs font-extrabold cursor-pointer"
+                      >
+                        Reiniciar 45s
+                      </button>
+                    </div>
+                  )}
+
+                  {gameMode === 'story' && (
+                    <div className="p-2.5 rounded-xl bg-[#FFFDF6] border border-[#C9A870] space-y-2">
+                      <p className="text-xs font-bold text-[#4A3826]">📖 {storyLine}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleActivateMode('story')}
+                        className="w-full py-1.5 rounded-lg bg-[#33507E] text-[#FFF3E2] text-xs font-extrabold cursor-pointer"
+                      >
+                        Nova Missão de História
+                      </button>
+                    </div>
+                  )}
+
+                  {gameMode === 'runway' && (
+                    <div className="p-2.5 rounded-xl bg-[#F6EAD2] border border-[#C08F2F] flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#4A3826]">⭐ Nota atual: {runwayScore ?? 10}/10</span>
+                      <div className="flex gap-1">
+                        {[8, 9, 10].map((score) => (
+                          <button
+                            key={score}
+                            type="button"
+                            onClick={() => {
+                              simRef.current.runwayScore = score;
+                              setRunwayScore(score);
+                              audioRef.current.tada();
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#FFE066] border border-[#9C6F1E] text-xs font-extrabold cursor-pointer"
+                          >
+                            {score}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {gameMode === 'photoshoot' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        simRef.current.photoFlash = 1;
+                        audioRef.current.click();
+                        audioRef.current.sparkle();
+                        showToast('Clique Polaroid disparado!');
+                      }}
+                      className="w-full py-2 rounded-xl bg-[#D9484B] text-[#FFF3E2] text-xs font-extrabold cursor-pointer"
+                    >
+                      📸 Bater Foto Polaroid
+                    </button>
+                  )}
+
+                  {(gameMode === 'roulette' || gameMode === 'chaos' || gameMode === 'origamiPure') && (
+                    <button
+                      type="button"
+                      onClick={() => handleActivateMode(gameMode)}
+                      className="w-full py-2 rounded-xl bg-[#F6DFA0] border border-[#C08F2F] text-xs font-extrabold text-[#4A3826] cursor-pointer"
+                    >
+                      🎲 Sortear Nova Combinação do Modo
+                    </button>
+                  )}
+                </div>
+              )}
+
               {timelineSub === 'scenes' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870]">
                   <div className="flex items-center justify-between mb-2.5">
                     <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
-                      <ImageIcon className="w-4 h-4 text-[#D9484B]" /> 15 Cenários Kirigami
+                      <ImageIcon className="w-4 h-4 text-[#D9484B]" /> {BG_NAMES.length} Cenários Kirigami
                     </h2>
                     <span className="text-[11px] font-extrabold text-[#7A6244]">Com elementos vivos</span>
                   </div>
@@ -2050,7 +2643,7 @@ export default function App() {
               {timelineSub === 'animations' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3">
                   <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
-                    <Wand2 className="w-4 h-4 text-[#D9484B]" /> Biblioteca de Animações
+                    <Wand2 className="w-4 h-4 text-[#D9484B]" /> Biblioteca de Animações &amp; 16 Poses
                   </h2>
 
                   <div>
@@ -2081,27 +2674,22 @@ export default function App() {
                   </div>
 
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Movimento Idle (Respiração &amp; Pose)</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      16 Poses &amp; Movimentos Idle
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {(
-                        [
-                          ['breeze', 'Brisa Suave'],
-                          ['twirl', 'Girar a Saia'],
-                          ['heart', 'Coração com Mãos'],
-                          ['float', 'Flutuar Gravidade 0'],
-                        ] as [IdleAnimStyle, string][]
-                      ).map(([id, label]) => (
+                      {IDLE_POSES.map((pose) => (
                         <button
-                          key={id}
+                          key={pose.id}
                           type="button"
-                          onClick={() => handleUpdateAnimCfg({ idleStyle: id })}
-                          className={`py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
-                            animCfg.idleStyle === id
+                          onClick={() => handleUpdateAnimCfg({ idleStyle: pose.id })}
+                          className={`py-2 px-2 rounded-xl border text-left text-[11px] font-extrabold cursor-pointer truncate ${
+                            animCfg.idleStyle === pose.id
                               ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
                               : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
                           }`}
                         >
-                          {label}
+                          {pose.emoji} {pose.label}
                         </button>
                       ))}
                     </div>
@@ -2148,16 +2736,16 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 2: WARDROBE, 12 COLLECTIONS, 96 HAIRS, 25 ACCESSORIES */}
+          {/* TAB 2: WARDROBE, 17 BASES, 12 PETS, 192 HAIRS, 32 TOPS, 28 BOTTOMS, 26 SHOES, 49 ACCESSORIES */}
           {activeTab === 'wardrobe' && uiThumbs && (
             <div className="space-y-3">
               {/* Wardrobe Sub-tabs */}
               <div className="grid grid-cols-4 gap-1 p-1 bg-[#FFFBF2]/70 border border-[#D9BE93] rounded-xl">
                 {(
                   [
-                    ['collections', 'Coleções (12)'],
-                    ['clothes', 'Roupas & Pele'],
-                    ['hair', 'Cabelos (96)'],
+                    ['collections', `Coleções (${COLLECTIONS.length})`],
+                    ['clothes', 'Boneca & Look'],
+                    ['hair', `Cabelos (${HAIR_SHAPES.length * HAIR_COLORS.length})`],
                     ['acc', `Extras (${activeAccCount})`],
                   ] as [WardrobeSubTab, string][]
                 ).map(([id, label]) => (
@@ -2176,12 +2764,12 @@ export default function App() {
                 ))}
               </div>
 
-              {/* SUBTAB 1: 12 EPISODE COLLECTIONS */}
+              {/* SUBTAB 1: EPISODE COLLECTIONS */}
               {wardrobeSub === 'collections' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-base font-bold text-[#4A3826] flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-[#D9484B]" /> 12 Coleções de Episódio
+                      <Layers className="w-4 h-4 text-[#D9484B]" /> {COLLECTIONS.length} Coleções de Episódio
                     </h2>
                     <button
                       type="button"
@@ -2192,7 +2780,7 @@ export default function App() {
                     </button>
                   </div>
                   <p className="text-[11px] font-bold text-[#7A6244]">
-                    Um clique monta roupa, cenário animado, textura de papel, expressão e capa CTR do episódio.
+                    Um clique monta boneca base, pet, roupa, cenário animado, papel e capa CTR do episódio.
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     {COLLECTIONS.map((col) => {
@@ -2228,13 +2816,60 @@ export default function App() {
                 </div>
               )}
 
-              {/* SUBTAB 2: SKIN, EXPRESSIONS, 12 PAPER PATTERNS, 16 TOPS, 14 BOTTOMS, 12 SHOES */}
+              {/* SUBTAB 2: 17 BASES, 12 PETS, SKIN, 16 EXPRESSIONS, 24 PAPER PATTERNS, 32 TOPS, 28 BOTTOMS, 26 SHOES */}
               {wardrobeSub === 'clothes' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-4">
-                  {/* Skin & Expression */}
+                  {/* 17 Doll Bases */}
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      Boneca Base ({DOLL_BASE_DEFS.length} personagens)
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {DOLL_BASE_DEFS.map((db) => (
+                        <button
+                          key={db.id}
+                          type="button"
+                          title={db.name}
+                          onClick={() => handleUpdateAppearance({ dollBase: db.id as DollBaseId })}
+                          className={`py-1.5 px-2 rounded-xl border text-[10.5px] font-extrabold cursor-pointer truncate ${
+                            outfit.dollBase === db.id
+                              ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          {db.emoji} {db.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 12 Paper Pets */}
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      Pets de Papel ({PET_DEFS.length - 1} companheiros)
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {PET_DEFS.map((pt) => (
+                        <button
+                          key={pt.id}
+                          type="button"
+                          onClick={() => handleUpdateAppearance({ pet: pt.id as PetId })}
+                          className={`py-1.5 px-2 rounded-xl border text-[10.5px] font-extrabold cursor-pointer truncate ${
+                            outfit.pet === pt.id
+                              ? 'bg-[#E4F4EA] border-[#5FA383] text-[#2E5B44]'
+                              : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
+                          }`}
+                        >
+                          {pt.emoji} {pt.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Skin & 16 Expressions */}
                   <div className="grid grid-cols-1 gap-3">
                     <div>
-                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Tom de Pele (6)</p>
+                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Tom de Pele ({SKIN_TONES.length})</p>
                       <div className="grid grid-cols-6 gap-1.5">
                         {SKIN_TONES.map((st) => (
                           <button
@@ -2254,14 +2889,16 @@ export default function App() {
                     </div>
 
                     <div>
-                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">Expressão Facial (6)</p>
+                      <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                        Expressão Facial ({EXPRESSIONS.length})
+                      </p>
                       <div className="grid grid-cols-3 gap-1.5">
                         {EXPRESSIONS.map((ex) => (
                           <button
                             key={ex.id}
                             type="button"
                             onClick={() => handleUpdateAppearance({ expression: ex.id })}
-                            className={`py-1.5 px-2 rounded-xl border text-[11px] font-extrabold cursor-pointer truncate ${
+                            className={`py-1.5 px-2 rounded-xl border text-[10.5px] font-extrabold cursor-pointer truncate ${
                               outfit.expression === ex.id
                                 ? 'bg-[#33507E] border-[#24395C] text-[#FFF3E2]'
                                 : 'bg-[#FFFDF6] border-[#C9A870] text-[#4A3826]'
@@ -2276,7 +2913,7 @@ export default function App() {
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <p className="text-[11px] font-extrabold text-[#7A6244] flex items-center gap-1">
-                          <Palette className="w-3.5 h-3.5 text-[#D9484B]" /> 12 Padrões de Papel
+                          <Palette className="w-3.5 h-3.5 text-[#D9484B]" /> {PAPER_PATTERNS.length} Padrões de Papel
                         </p>
                         <button
                           type="button"
@@ -2309,10 +2946,10 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* 16 Tops */}
+                  {/* 32 Tops */}
                   <div>
                     <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5 flex items-center gap-1">
-                      <Shirt className="w-3.5 h-3.5 text-[#D9484B]" /> 16 Blusas &amp; Vestidos
+                      <Shirt className="w-3.5 h-3.5 text-[#D9484B]" /> {TOP_NAMES.length} Blusas &amp; Vestidos
                     </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {TOP_NAMES.map((n, i) => (
@@ -2333,9 +2970,11 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* 14 Bottoms */}
+                  {/* 28 Bottoms */}
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">14 Saias &amp; Calças</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      {BOTTOM_NAMES.length} Saias &amp; Calças
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {BOTTOM_NAMES.map((n, i) => (
                         <button
@@ -2355,9 +2994,11 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* 12 Shoes */}
+                  {/* 26 Shoes */}
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">12 Sapatos (encaixe nos pés)</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      {SHOE_NAMES.length} Sapatos (encaixe nos pés)
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {SHOE_NAMES.map((n, i) => (
                         <button
@@ -2379,17 +3020,20 @@ export default function App() {
                 </div>
               )}
 
-              {/* SUBTAB 3: 12 SHAPES × 8 COLORS = 96 HAIRS + 20 PRESETS */}
+              {/* SUBTAB 3: 16 SHAPES × 12 COLORS = 192 HAIRS + 40 PRESETS */}
               {wardrobeSub === 'hair' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-3.5">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-base font-bold text-[#4A3826]">
-                      Cabelos: 12 Formas × 8 Cores (96)
+                      Cabelos: {HAIR_SHAPES.length} Formas × {HAIR_COLORS.length} Cores ({HAIR_SHAPES.length * HAIR_COLORS.length})
                     </h2>
                     <button
                       type="button"
                       onClick={() =>
-                        handleSetHair(Math.floor(Math.random() * 12), Math.floor(Math.random() * 8))
+                        handleSetHair(
+                          Math.floor(Math.random() * HAIR_SHAPES.length),
+                          Math.floor(Math.random() * HAIR_COLORS.length)
+                        )
                       }
                       className="text-xs font-extrabold text-[#33507E] hover:underline cursor-pointer"
                     >
@@ -2398,7 +3042,9 @@ export default function App() {
                   </div>
 
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">1. Cor do Cabelo (8)</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      1. Cor do Cabelo ({HAIR_COLORS.length})
+                    </p>
                     <div className="grid grid-cols-4 gap-1.5">
                       {HAIR_COLORS.map((hc) => (
                         <button
@@ -2416,7 +3062,9 @@ export default function App() {
                             style={{
                               background: hc.rainbow
                                 ? 'linear-gradient(135deg,#FF5A7A,#FFD166,#5CE1B5,#58B4F2)'
-                                : hc.main,
+                                : hc.gradient
+                                  ? `linear-gradient(135deg,${hc.gradient.join(',')})`
+                                  : hc.main,
                             }}
                           />
                           <span className="truncate">{hc.name}</span>
@@ -2426,7 +3074,9 @@ export default function App() {
                   </div>
 
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">2. Desenho / Forma (12)</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      2. Desenho / Forma ({HAIR_SHAPES.length})
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {HAIR_SHAPES.map((shapeName, idx) => (
                         <button
@@ -2446,7 +3096,9 @@ export default function App() {
                   </div>
 
                   <div>
-                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">20 Estilos Prontos</p>
+                    <p className="text-[11px] font-extrabold text-[#7A6244] mb-1.5">
+                      {HAIR_PRESETS.length} Estilos Prontos
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       {HAIR_PRESETS.map((p, idx) => (
                         <button
@@ -2468,11 +3120,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* SUBTAB 4: 25 ACCESSORIES */}
+              {/* SUBTAB 4: 49 ACCESSORIES */}
               {wardrobeSub === 'acc' && (
                 <div className="bg-[#FFFBF2] border border-[#D9BE93] rounded-xl p-3.5 shadow-[0_2px_0_#C9A870] space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display text-base font-bold text-[#4A3826]">25 Acessórios de Papel</h2>
+                    <h2 className="font-display text-base font-bold text-[#4A3826]">
+                      {ACC_KEYS.length} Acessórios de Papel
+                    </h2>
                     <button
                       type="button"
                       onClick={handleClearAcc}

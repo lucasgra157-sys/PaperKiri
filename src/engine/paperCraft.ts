@@ -252,6 +252,165 @@ function getPatternTile(id: PaperPatternId): HTMLCanvasElement | null {
     g.addColorStop(1, 'rgba(195,155,245,0.34)');
     tc.fillStyle = g;
     tc.fillRect(0, 0, 96, 96);
+  } else if (id === 'holographic') {
+    const g = tc.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, 'rgba(120,255,235,0.42)');
+    g.addColorStop(0.35, 'rgba(220,160,255,0.42)');
+    g.addColorStop(0.7, 'rgba(255,245,150,0.42)');
+    g.addColorStop(1, 'rgba(130,220,255,0.42)');
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, 96, 96);
+    tc.strokeStyle = 'rgba(255,255,255,0.45)';
+    tc.lineWidth = 1.5;
+    for (let x = -48; x < 144; x += 24) {
+      tc.beginPath();
+      tc.moveTo(x, 0);
+      tc.lineTo(x + 48, 96);
+      tc.stroke();
+    }
+  } else if (id === 'sheetMusic') {
+    tc.fillStyle = 'rgba(255,250,232,0.68)';
+    tc.fillRect(0, 0, 96, 96);
+    tc.strokeStyle = 'rgba(74,56,42,0.38)';
+    tc.lineWidth = 1.2;
+    for (const base of [18, 62]) {
+      for (let l = 0; l < 5; l++) {
+        tc.beginPath();
+        tc.moveTo(0, base + l * 4.5);
+        tc.lineTo(96, base + l * 4.5);
+        tc.stroke();
+      }
+    }
+    tc.fillStyle = 'rgba(55,40,30,0.62)';
+    for (const [nx, ny] of [[18, 28], [44, 22], [72, 32], [24, 72], [62, 66]]) {
+      tc.beginPath();
+      tc.ellipse(nx, ny, 4.5, 3.2, -0.35, 0, Math.PI * 2);
+      tc.fill();
+      tc.fillRect(nx + 3, ny - 14, 1.8, 14);
+    }
+  } else if (id === 'origami') {
+    const cols = ['rgba(255,255,255,0.35)', 'rgba(180,215,240,0.28)', 'rgba(255,220,200,0.24)', 'rgba(210,235,215,0.28)'];
+    for (let y = 0; y < 96; y += 32) {
+      for (let x = 0; x < 96; x += 32) {
+        tc.fillStyle = cols[((x + y) / 32) % cols.length];
+        tc.beginPath();
+        tc.moveTo(x, y);
+        tc.lineTo(x + 32, y);
+        tc.lineTo(x + 16, y + 32);
+        tc.closePath();
+        tc.fill();
+        tc.strokeStyle = 'rgba(110,90,70,0.22)';
+        tc.lineWidth = 1.1;
+        tc.stroke();
+      }
+    }
+  } else if (id === 'newspaper') {
+    tc.fillStyle = 'rgba(242,237,225,0.82)';
+    tc.fillRect(0, 0, 96, 96);
+    tc.fillStyle = 'rgba(42,38,34,0.62)';
+    tc.fillRect(6, 7, 84, 8);
+    tc.fillStyle = 'rgba(56,50,45,0.38)';
+    for (let col = 0; col < 3; col++) {
+      const cx = 6 + col * 30;
+      for (let row = 0; row < 10; row++) {
+        tc.fillRect(cx, 22 + row * 7, col === 1 && row < 4 ? 22 : 24, 2.2);
+      }
+    }
+    tc.strokeStyle = 'rgba(56,50,45,0.28)';
+    tc.lineWidth = 1;
+    tc.beginPath();
+    tc.moveTo(33, 20);
+    tc.lineTo(33, 92);
+    tc.moveTo(63, 20);
+    tc.lineTo(63, 92);
+    tc.stroke();
+  } else if (id === 'watercolor') {
+    const spots: [number, number, number, string][] = [
+      [24, 28, 28, 'rgba(255,170,210,0.34)'],
+      [70, 34, 26, 'rgba(155,215,255,0.34)'],
+      [48, 74, 30, 'rgba(255,220,145,0.32)'],
+    ];
+    for (const [sx, sy, sr, col] of spots) {
+      const g = tc.createRadialGradient(sx, sy, 2, sx, sy, sr);
+      g.addColorStop(0, col);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      tc.fillStyle = g;
+      tc.beginPath();
+      tc.arc(sx, sy, sr, 0, Math.PI * 2);
+      tc.fill();
+    }
+  } else if (id === 'galaxy') {
+    const g = tc.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, 'rgba(35,20,75,0.48)');
+    g.addColorStop(0.5, 'rgba(110,45,165,0.38)');
+    g.addColorStop(1, 'rgba(220,90,175,0.38)');
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, 96, 96);
+    tc.fillStyle = 'rgba(255,250,210,0.85)';
+    for (const [sx, sy, sr] of [[18, 22, 4], [74, 20, 5], [48, 52, 6], [20, 76, 3.5], [80, 78, 4]]) {
+      tc.fill(starP(sx, sy, sr, sr * 0.4, 4, 0));
+    }
+  } else if (id === 'tartan') {
+    tc.fillStyle = 'rgba(200,45,55,0.28)';
+    tc.fillRect(0, 0, 96, 96);
+    tc.fillStyle = 'rgba(30,65,95,0.3)';
+    tc.fillRect(0, 14, 96, 16);
+    tc.fillRect(14, 0, 16, 96);
+    tc.fillRect(0, 62, 96, 12);
+    tc.fillRect(62, 0, 12, 96);
+    tc.fillStyle = 'rgba(255,220,110,0.45)';
+    tc.fillRect(0, 44, 96, 3);
+    tc.fillRect(44, 0, 3, 96);
+  } else if (id === 'goldLeaf') {
+    const g = tc.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, 'rgba(245,205,90,0.42)');
+    g.addColorStop(0.5, 'rgba(255,244,175,0.58)');
+    g.addColorStop(1, 'rgba(205,155,45,0.44)');
+    tc.fillStyle = g;
+    tc.fillRect(0, 0, 96, 96);
+    const rnd = mulberry(777);
+    tc.fillStyle = 'rgba(255,252,220,0.45)';
+    for (let i = 0; i < 14; i++) {
+      tc.fillRect(rnd() * 88, rnd() * 88, 6 + rnd() * 10, 4 + rnd() * 8);
+    }
+  } else if (id === 'cardboard') {
+    tc.fillStyle = 'rgba(175,130,82,0.34)';
+    tc.fillRect(0, 0, 96, 96);
+    for (let y = 0; y < 96; y += 8) {
+      tc.fillStyle = y % 16 === 0 ? 'rgba(120,82,42,0.22)' : 'rgba(245,216,178,0.2)';
+      tc.fillRect(0, y, 96, 3);
+    }
+  } else if (id === 'pixel') {
+    const cols = ['rgba(255,107,157,0.32)', 'rgba(100,223,223,0.32)', 'rgba(255,228,94,0.32)', 'rgba(255,255,255,0.35)'];
+    for (let y = 0; y < 96; y += 16) {
+      for (let x = 0; x < 96; x += 16) {
+        if ((x + y) % 32 === 0) {
+          tc.fillStyle = cols[((x + y) / 16) % cols.length];
+          tc.fillRect(x, y, 14, 14);
+        }
+      }
+    }
+  } else if (id === 'confetti') {
+    const cols = ['#FF6B9D', '#FFD166', '#64DFDF', '#9B5DE5'];
+    const rnd = mulberry(314);
+    for (let i = 0; i < 24; i++) {
+      tc.save();
+      tc.translate(rnd() * 96, rnd() * 96);
+      tc.rotate(rnd() * Math.PI);
+      tc.globalAlpha = 0.55;
+      tc.fillStyle = cols[i % cols.length];
+      tc.fillRect(-4, -2, 8, 4);
+      tc.restore();
+    }
+  } else if (id === 'clouds') {
+    tc.fillStyle = 'rgba(255,255,255,0.62)';
+    for (const [cx, cy] of [[24, 28], [72, 74]]) {
+      tc.beginPath();
+      tc.arc(cx, cy, 11, 0, Math.PI * 2);
+      tc.arc(cx - 10, cy + 4, 8, 0, Math.PI * 2);
+      tc.arc(cx + 10, cy + 4, 8, 0, Math.PI * 2);
+      tc.fill();
+    }
   }
 
   patternTileCache.set(id, c);
@@ -482,6 +641,7 @@ export function drawSpr(
   y: number,
   o: { r?: number; sx?: number; sy?: number; a?: number } = {}
 ) {
+  if (!s || !s.c) return;
   ctx.save();
   ctx.translate(x, y);
   if (o.r) ctx.rotate(o.r);
@@ -500,6 +660,7 @@ export function thumbOf(sprites: Sprite | Sprite[], size: number): string {
   const t = c.getContext('2d')!;
   const list = Array.isArray(sprites) ? sprites : [sprites];
   for (const s of list) {
+    if (!s || !s.c || !s.w || !s.h) continue;
     const sc = Math.min((size - 6) / s.w, (size - 6) / s.h);
     t.save();
     t.translate(size / 2, size / 2);
@@ -975,22 +1136,31 @@ export interface HairSpriteSet {
 
 function hairFill(tc: CanvasRenderingContext2D, colorIdx: number, w: number, h: number): string | CanvasGradient {
   const cdef = HAIR_COLORS[clamp(colorIdx, 0, HAIR_COLORS.length - 1)];
-  if (!cdef.rainbow) return cdef.main;
-  const g = tc.createLinearGradient(0, 0, w, h * 0.85);
-  g.addColorStop(0, '#FF6B9D');
-  g.addColorStop(0.22, '#FFB347');
-  g.addColorStop(0.42, '#FFE066');
-  g.addColorStop(0.62, '#7ED9B0');
-  g.addColorStop(0.8, '#6EC5FF');
-  g.addColorStop(1, '#B88BFF');
-  return g;
+  if (cdef.rainbow) {
+    const g = tc.createLinearGradient(0, 0, w, h * 0.85);
+    g.addColorStop(0, '#FF6B9D');
+    g.addColorStop(0.22, '#FFB347');
+    g.addColorStop(0.42, '#FFE066');
+    g.addColorStop(0.62, '#7ED9B0');
+    g.addColorStop(0.8, '#6EC5FF');
+    g.addColorStop(1, '#B88BFF');
+    return g;
+  }
+  if (cdef.gradient) {
+    const g = tc.createLinearGradient(0, 0, w * 0.3, h * 0.9);
+    g.addColorStop(0, cdef.gradient[0]);
+    g.addColorStop(0.52, cdef.gradient[1]);
+    g.addColorStop(1, cdef.gradient[2]);
+    return g;
+  }
+  return cdef.main;
 }
 
 const hairCache = new Map<string, HairSpriteSet>();
 
 export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSet {
-  const s = clamp(shapeIdx, 0, 11);
-  const c = clamp(colorIdx, 0, 7);
+  const s = clamp(shapeIdx, 0, 15);
+  const c = clamp(colorIdx, 0, 11);
   const key = `${s}-${c}`;
   const hit = hairCache.get(key);
   if (hit) return hit;
@@ -1129,12 +1299,86 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
       tail.bezierCurveTo(424, 290, 390, 150, 316, 86);
       tail.closePath();
       p.addPath(tail);
+    } else if (s === 12) {
+      // 12: Dreads Coloridos (multi-strand sculpted cords)
+      p.moveTo(100, 160);
+      p.bezierCurveTo(100, 16, 460, 16, 460, 160);
+      p.lineTo(450, 320);
+      p.lineTo(110, 320);
+      p.closePath();
+      for (let i = 0; i < 9; i++) {
+        const dx = 92 + i * 46 + (i < 4 ? -12 : i > 4 ? 12 : 0);
+        const len = i === 4 ? 640 : i % 2 ? 680 : 620;
+        const cord = rr(dx - 20, 140, 40, len - 140, 18);
+        p.addPath(cord);
+      }
+    } else if (s === 13) {
+      // 13: Galáxia Cósmica (voluminous flowing cosmos locks)
+      p.moveTo(280, 12);
+      p.bezierCurveTo(450, 22, 524, 160, 504, 350);
+      p.quadraticCurveTo(532, 540, 476, 700);
+      p.quadraticCurveTo(360, 748, 280, 710);
+      p.quadraticCurveTo(200, 748, 84, 700);
+      p.quadraticCurveTo(28, 540, 56, 350);
+      p.bezierCurveTo(36, 160, 110, 22, 280, 12);
+      p.closePath();
+    } else if (s === 14) {
+      // 14: Chamas / Fogo & Gelo (dramatic upward spiky silhouette + sweeping tails)
+      p.moveTo(280, 4);
+      p.lineTo(350, 50);
+      p.lineTo(440, 26);
+      p.lineTo(476, 140);
+      p.lineTo(540, 220);
+      p.lineTo(486, 340);
+      p.lineTo(518, 520);
+      p.lineTo(420, 620);
+      p.lineTo(350, 520);
+      p.lineTo(280, 650);
+      p.lineTo(210, 520);
+      p.lineTo(140, 620);
+      p.lineTo(42, 520);
+      p.lineTo(74, 340);
+      p.lineTo(20, 220);
+      p.lineTo(84, 140);
+      p.lineTo(120, 26);
+      p.lineTo(210, 50);
+      p.closePath();
+    } else if (s === 15) {
+      // 15: Corte Hime / Samurai (straight long back + stepped cheek locks)
+      p.moveTo(280, 14);
+      p.bezierCurveTo(426, 20, 486, 110, 486, 260);
+      p.lineTo(492, 690);
+      p.lineTo(68, 690);
+      p.lineTo(74, 260);
+      p.bezierCurveTo(74, 110, 134, 20, 280, 14);
+      p.closePath();
     }
 
     tc.fillStyle = fill;
     tc.fill(p);
     paper(tc, 560, 780, 0.58);
     cutEdge(tc, p, { lw: 3.4 });
+
+    // Galaxy stars sparkle inside hair!
+    if (cdef.stars || s === 13) {
+      tc.fillStyle = 'rgba(255,248,195,0.88)';
+      for (const [sx, sy, sr] of [[150, 260, 9], [410, 280, 10], [180, 520, 8], [390, 560, 11], [280, 420, 7]]) {
+        tc.fill(starP(sx, sy, sr, sr * 0.36, 4, 0));
+      }
+    }
+
+    // Multicolor dread beads!
+    if (s === 12) {
+      const beadCols = ['#FF6B9D', '#FFD166', '#64DFDF', '#A8E6CF', '#B79BE0'];
+      for (let i = 0; i < 9; i++) {
+        const dx = 92 + i * 46 + (i < 4 ? -12 : i > 4 ? 12 : 0);
+        const by = 430 + (i % 3) * 70;
+        const bead = rr(dx - 16, by, 32, 18, 6);
+        tc.fillStyle = beadCols[i % beadCols.length];
+        tc.fill(bead);
+        cutEdge(tc, bead, { lw: 1.8 });
+      }
+    }
 
     // Subtle creases & highlights inside hair
     for (let i = 0; i < 4; i++) {
@@ -1143,13 +1387,13 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
         tc,
         (cc) => {
           cc.moveTo(x0, 90);
-          cc.quadraticCurveTo(x0 - 18, 220, x0 + 12, s === 7 ? 640 : 340);
+          cc.quadraticCurveTo(x0 - 18, 220, x0 + 12, s === 7 || s === 13 || s === 15 ? 640 : 340);
         },
         { dark: cdef.dark, light: 'rgba(255,255,255,0.22)', w: 2 }
       );
     }
 
-    // Hair ribbons for braids / pigtails / ponytail
+    // Hair ribbons for braids / pigtails / ponytail / hime
     if (s === 5) {
       bow(tc, 136, 650, 20, PAL.pink, PAL.pinkD);
       bow(tc, 424, 650, 20, PAL.pink, PAL.pinkD);
@@ -1158,6 +1402,9 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
       bow(tc, 424, 154, 24, PAL.red, PAL.redD);
     } else if (s === 9) {
       bow(tc, 336, 68, 26, PAL.pink, PAL.pinkD);
+    } else if (s === 15) {
+      bow(tc, 114, 168, 20, PAL.pink, PAL.pinkD);
+      bow(tc, 446, 168, 20, PAL.pink, PAL.pinkD);
     }
   });
 
@@ -1176,18 +1423,31 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
       p.quadraticCurveTo(160, 120, 120, 138);
       p.quadraticCurveTo(76, 148, 42, 190);
       p.closePath();
-    } else if (s === 8 || s === 10) {
-      // Straight full bangs (Chanel / Franja fofa)
+    } else if (s === 8 || s === 10 || s === 15) {
+      // Straight full bangs (Chanel / Franja fofa / Corte Hime)
       p.moveTo(52, 188);
       p.bezierCurveTo(42, 62, 116, 8, 200, 8);
       p.bezierCurveTo(284, 8, 358, 62, 348, 188);
-      p.quadraticCurveTo(318, 224, 308, 268);
+      p.quadraticCurveTo(318, 224, 308, s === 15 ? 310 : 268);
       p.lineTo(294, 174);
       p.lineTo(106, 174);
-      p.lineTo(92, 268);
+      p.lineTo(92, s === 15 ? 310 : 268);
       p.quadraticCurveTo(82, 224, 52, 188);
       p.closePath();
-    } else if (s === 1 || s === 4 || s === 9 || s === 11) {
+    } else if (s === 14) {
+      // Spiky flame / ice front bangs
+      p.moveTo(46, 188);
+      p.bezierCurveTo(36, 56, 118, 8, 200, 8);
+      p.bezierCurveTo(282, 8, 364, 56, 354, 188);
+      p.lineTo(316, 136);
+      p.lineTo(276, 198);
+      p.lineTo(234, 134);
+      p.lineTo(200, 208);
+      p.lineTo(166, 134);
+      p.lineTo(124, 198);
+      p.lineTo(84, 136);
+      p.closePath();
+    } else if (s === 1 || s === 4 || s === 9 || s === 11 || s === 12 || s === 13) {
       // Sleek parted bangs
       p.moveTo(46, 186);
       p.bezierCurveTo(36, 62, 116, 8, 200, 8);
@@ -1240,16 +1500,16 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
       tc.fill(band);
       cutEdge(tc, band, { lw: 2 });
       bow(tc, 96, 104, 17, PAL.pink, PAL.pinkD);
-    } else if (s === 10) {
-      // Cute hair clips
+    } else if (s === 10 || s === 13) {
+      // Cute hair clips / galaxy stars
       tc.fillStyle = PAL.gold;
       tc.fill(starP(116, 126, 11, 5, 5, -Math.PI / 2));
-      tc.fillStyle = PAL.pink;
-      tc.fill(heartP(288, 128, 12));
+      tc.fillStyle = s === 13 ? '#90E0EF' : PAL.pink;
+      tc.fill(s === 13 ? starP(288, 128, 12, 5, 4, 0) : heartP(288, 128, 12));
     }
   });
 
-  // Top extra (coque / coque duplo / coroa de trança)
+  // Top extra (coque / coque duplo / coroa de trança / galáxia puffs)
   let topExtra: Sprite | undefined;
   if (s === 1) {
     topExtra = bake(260, 240, 130, 110, (tc) => {
@@ -1261,16 +1521,21 @@ export function getHairSprites(shapeIdx: number, colorIdx: number): HairSpriteSe
       creaseCurve(tc, (cc) => cc.arc(130, 104, 54, 0.4, 4.6), { dark: cdef.dark, light: 'rgba(255,255,255,0.25)' });
       bow(tc, 130, 196, 52, PAL.red, PAL.redD);
     });
-  } else if (s === 4) {
+  } else if (s === 4 || s === 13) {
     topExtra = bake(360, 200, 180, 120, (tc) => {
       const fill = hairFill(tc, c, 360, 200);
       for (const bx of [82, 278]) {
-        const b = ell(bx, 90, 62, 60);
+        const b = ell(bx, 90, s === 13 ? 70 : 62, s === 13 ? 68 : 60);
         tc.fillStyle = fill;
         tc.fill(b);
         cutEdge(tc, b, { lw: 2.8 });
         creaseCurve(tc, (cc) => cc.arc(bx, 90, 36, 0.5, 4.5), { dark: cdef.dark, light: 'rgba(255,255,255,0.22)' });
-        bow(tc, bx, 146, 24, PAL.pink, PAL.pinkD);
+        if (s === 13) {
+          tc.fillStyle = '#FFE45E';
+          tc.fill(starP(bx, 90, 16, 6, 4, 0));
+        } else {
+          bow(tc, bx, 146, 24, PAL.pink, PAL.pinkD);
+        }
       }
       paper(tc, 360, 200, 0.52);
     });

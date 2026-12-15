@@ -286,4 +286,173 @@ export function drawSceneLiveEffects(
       cx.restore();
     }
   }
+
+  // 15: Sakura em Tóquio — pétalas de cerejeira caindo suavemente
+  if (bgIdx === 15) {
+    for (let i = 0; i < 16; i++) {
+      const px = ((i * 199 + amb * 42) % (cw + 80)) - 40;
+      const py = ((i * 223 + amb * (52 + (i % 3) * 14)) % (ch + 60)) - 30;
+      cx.save();
+      cx.translate(px, py);
+      cx.rotate(amb * 1.4 + i);
+      cx.fillStyle = i % 2 ? '#FFAFCC' : '#FFC8DD';
+      cx.fill(ell(0, 0, 11, 6));
+      cx.restore();
+    }
+  }
+
+  // 16 & 19: Palácio Hanbok / Reino Dragão — lanternas flutuantes suaves
+  if (bgIdx === 16 || bgIdx === 19) {
+    for (let i = 0; i < 5; i++) {
+      const lx = cw * (0.14 + i * 0.18) + Math.sin(amb + i) * 14;
+      const ly = (isWide ? 140 : 220) + Math.cos(amb * 1.3 + i * 2) * 16;
+      cx.save();
+      cx.fillStyle = i % 2 ? '#FF595E' : '#FFCA3A';
+      cx.fill(ell(lx, ly, 26, 34));
+      cx.fillStyle = 'rgba(255,244,180,0.45)';
+      cx.beginPath();
+      cx.arc(lx, ly, 42, 0, Math.PI * 2);
+      cx.fill();
+      cx.restore();
+    }
+  }
+
+  // 17: Pelourinho Bahia — fitinhas coloridas balançando + confete
+  if (bgIdx === 17) {
+    const cols = ['#FF6B9D', '#FFD166', '#4ECDC4', '#A8E6CF'];
+    for (let i = 0; i < 12; i++) {
+      const rx = ((i * 165) % (cw - 80)) + 40;
+      const sway = Math.sin(amb * 3 + i) * 12;
+      cx.strokeStyle = cols[i % cols.length];
+      cx.lineWidth = 6;
+      cx.beginPath();
+      cx.moveTo(rx, 0);
+      cx.quadraticCurveTo(rx + sway, 90, rx - sway, 175);
+      cx.stroke();
+    }
+  }
+
+  // 18 & 30: Galáxia / Cyberpunk — estrelas cadentes e brilhos neon
+  if (bgIdx === 18 || bgIdx === 30) {
+    for (let i = 0; i < 18; i++) {
+      const sx = ((i * 193 + 50) % (cw - 80)) + 40;
+      const sy = ((i * 251 + 40) % (ch * 0.72)) + 40;
+      cx.save();
+      cx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(amb * 3 + i));
+      cx.fillStyle = i % 2 ? '#00F5D4' : '#FF70A6';
+      cx.fill(starP(sx, sy, 9, 3.5, 4, 0));
+      cx.restore();
+    }
+  }
+
+  // 21 & 34: Palco K-Pop / Estúdio TV — holofotes neon cruzando + lightsticks piscando
+  if (bgIdx === 21 || bgIdx === 34) {
+    cx.save();
+    for (let s = -1; s <= 1; s += 2) {
+      cx.save();
+      cx.translate(cw / 2 + s * cw * 0.25, -10);
+      cx.rotate(s * (-0.3 + Math.sin(amb * 1.8) * 0.22));
+      const g = cx.createLinearGradient(0, 0, 0, ch);
+      g.addColorStop(0, s < 0 ? 'rgba(0,245,212,0.22)' : 'rgba(255,0,127,0.22)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      cx.fillStyle = g;
+      cx.beginPath();
+      cx.moveTo(-36, 0);
+      cx.lineTo(36, 0);
+      cx.lineTo(230, ch);
+      cx.lineTo(-230, ch);
+      cx.closePath();
+      cx.fill();
+      cx.restore();
+    }
+    cx.restore();
+  }
+
+  // 22: Castelo Vampira — morceguinhos de papel voando
+  if (bgIdx === 22) {
+    for (let i = 0; i < 5; i++) {
+      const bx = ((i * 310 + amb * 72) % (cw + 120)) - 60;
+      const by = ch * (0.18 + (i % 3) * 0.14) + Math.sin(amb * 3 + i) * 26;
+      const flap = Math.sin(amb * 10 + i) * 8;
+      cx.save();
+      cx.strokeStyle = '#190B28';
+      cx.lineWidth = 5;
+      cx.beginPath();
+      cx.moveTo(bx - 22, by - flap);
+      cx.quadraticCurveTo(bx - 8, by - 12, bx, by);
+      cx.quadraticCurveTo(bx + 8, by - 12, bx + 22, by - flap);
+      cx.stroke();
+      cx.restore();
+    }
+  }
+
+  // 23: Floresta Encantada — vaga-lumes dourados flutuando
+  if (bgIdx === 23) {
+    for (let i = 0; i < 16; i++) {
+      const fx = ((i * 173) % cw) + Math.sin(amb * 1.2 + i) * 44;
+      const fy = ((i * 217) % (ch * 0.85)) + Math.cos(amb * 1.4 + i) * 32;
+      cx.save();
+      cx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(amb * 2.6 + i));
+      cx.fillStyle = '#FFE45E';
+      cx.beginPath();
+      cx.arc(fx, fy, 7, 0, Math.PI * 2);
+      cx.fill();
+      cx.restore();
+    }
+  }
+
+  // 25: Ateliê Jornal — tsurus de papel jornal flutuando
+  if (bgIdx === 25) {
+    for (let i = 0; i < 4; i++) {
+      const px = ((amb * (68 + i * 18) + i * 480) % (cw + 220)) - 110;
+      const py = ch * (0.18 + (i % 2) * 0.22) + Math.sin(amb * 2 + i) * 24;
+      cx.save();
+      cx.translate(px, py);
+      const wing = new Path2D();
+      wing.moveTo(-26, 0);
+      wing.lineTo(0, -18);
+      wing.lineTo(28, 2);
+      wing.lineTo(0, 12);
+      wing.closePath();
+      cx.fillStyle = '#ECE6D8';
+      cx.fill(wing);
+      cutEdge(cx, wing, { lw: 1.8 });
+      cx.restore();
+    }
+  }
+
+  // 27: Fogo & Gelo — faíscas à esquerda e flocos à direita
+  if (bgIdx === 27) {
+    for (let i = 0; i < 10; i++) {
+      const sx = ((i * 110) % (cw * 0.45)) + 30;
+      const sy = ch - ((amb * 85 + i * 130) % ch);
+      cx.fillStyle = 'rgba(255,220,100,0.85)';
+      cx.fill(starP(sx, sy, 8, 3, 4, 0));
+      const ix = cw * 0.55 + ((i * 110) % (cw * 0.42));
+      const iy = (amb * 65 + i * 140) % ch;
+      cx.fillStyle = 'rgba(255,255,255,0.85)';
+      cx.fill(starP(ix, iy, 9, 4, 6, 0));
+    }
+  }
+
+  // 32: Parque de Diversões — raios giratórios da roda-gigante
+  if (bgIdx === 32) {
+    const rx = isWide ? 360 : 280;
+    const ry = isWide ? 420 : 680;
+    cx.save();
+    cx.translate(rx, ry);
+    cx.rotate(amb * 0.35);
+    cx.strokeStyle = 'rgba(255,92,138,0.55)';
+    cx.lineWidth = 4;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      cx.beginPath();
+      cx.moveTo(0, 0);
+      cx.lineTo(Math.cos(a) * 188, Math.sin(a) * 188);
+      cx.stroke();
+      cx.fillStyle = k % 2 ? '#FFE45E' : '#64DFDF';
+      cx.fill(rr(Math.cos(a) * 188 - 14, Math.sin(a) * 188 - 12, 28, 24, 6));
+    }
+    cx.restore();
+  }
 }

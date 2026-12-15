@@ -21,10 +21,13 @@ import type { SpriteBank } from './wardrobeSprites';
 import type {
   AccKey,
   AnimConfig,
+  DollBaseId,
   EntryAnimStyle,
   ExpressionId,
   LayoutMode,
   Outfit,
+  PaperPatternId,
+  PetId,
   SlotKey,
   Sprite,
   StageDef,
@@ -73,6 +76,30 @@ export const WIN: Record<SlotKey, [number, number]> = {
   flowerCrown: [40.7, 41.9],
   mermaidStar: [41.0, 42.1],
   balloon: [46.6, 47.7],
+  angelWings: [41.4, 42.8],
+  batWings: [41.4, 42.8],
+  lightstick: [45.8, 46.8],
+  micGlow: [45.9, 46.9],
+  mermaidTail: [43.4, 44.6],
+  knightSword: [45.3, 46.3],
+  knightShield: [45.5, 46.5],
+  spaceHelmet: [40.5, 41.9],
+  sakuraFan: [45.4, 46.2],
+  paperLantern: [46.1, 47.1],
+  beadsCollar: [42.1, 43.3],
+  strawHat: [40.4, 41.8],
+  galaxyCrown: [40.5, 41.8],
+  neonGlasses: [45.7, 46.6],
+  angelHalo: [40.6, 41.8],
+  kpopEars: [40.7, 41.9],
+  pandeiro: [46.0, 47.0],
+  jetpack: [41.5, 42.8],
+  catTail: [43.5, 44.5],
+  dragonTail: [43.5, 44.5],
+  wizardBook: [45.6, 46.6],
+  origamiCrane: [42.4, 43.5],
+  newspaperBow: [40.9, 42.1],
+  capyOrange: [40.6, 41.8],
 };
 
 const BASE_FROM: Record<string, { x: number; y: number; r: number }> = {
@@ -174,9 +201,10 @@ export function computePose(
   bgIdx = 0,
   reactionTimes?: { hair?: number; bottom?: number }
 ): DollPose {
-  const isSpace = bgIdx === 9 || animCfg?.idleStyle === 'float';
-  const isTwirl = animCfg?.idleStyle === 'twirl';
-  const isHeartIdle = animCfg?.idleStyle === 'heart';
+  const style = animCfg?.idleStyle ?? 'breeze';
+  const isSpace = bgIdx === 9 || bgIdx === 18 || style === 'float' || style === 'meditate';
+  const isTwirl = style === 'twirl';
+  const isHeartIdle = style === 'heart' || style === 'kpop';
 
   const sway = Math.sin(amb * 0.9) * 0.02 + Math.sin(amb * 0.53 + 1.3) * 0.008;
   const bx = 1 + Math.sin(amb * 1.6) * 0.004;
@@ -195,7 +223,7 @@ export function computePose(
     }
   }
 
-  const headTilt =
+  let headTilt =
     Math.sin(amb * 0.7 + 1) * 0.035 + bump(t, 9.4, 1.2) * 0.1 - bump(t, 41.9, 1) * 0.06 + hairReact;
   const armSwing = Math.sin(amb * 1.1) * 0.03;
   const armLift = bump(t, 19, 2.6) * 0.72;
@@ -206,26 +234,75 @@ export function computePose(
   let aFL = 0.06 + starS * 0.22;
   let aFR = -0.06 - starS * 0.22;
 
-  if (isHeartIdle && starS < 0.2) {
-    const heartPulse = 0.7 + 0.3 * Math.sin(amb * 2.2);
-    aUL = lerp(aUL, 2.25, heartPulse);
-    aUR = lerp(aUR, -2.25, heartPulse);
-    aFL = lerp(aFL, 1.38, heartPulse);
-    aFR = lerp(aFR, -1.38, heartPulse);
-  } else if (isSpace && starS < 0.3) {
-    aUL += 0.34 + Math.sin(amb * 1.3) * 0.12;
-    aUR -= 0.34 + Math.sin(amb * 1.3) * 0.12;
-  }
-
   const stepL = bump(t, 29.6, 1.6) * 0.14;
   const stepR = bump(t, 30.4, 1.6) * 0.14;
   const liftL = bump(t, 35.2, 1.5);
   const liftR = bump(t, 38.6, 1.5);
 
-  const tAL = 0.04 + stepL + liftL * 0.22 + starS * 0.09;
-  const tAR = -0.04 - stepR - liftR * 0.22 - starS * 0.09;
-  const kAL = -liftL * 0.62;
-  const kAR = liftR * 0.62;
+  let tAL = 0.04 + stepL + liftL * 0.22 + starS * 0.09;
+  let tAR = -0.04 - stepR - liftR * 0.22 - starS * 0.09;
+  let kAL = -liftL * 0.62;
+  let kAR = liftR * 0.62;
+
+  if (starS < 0.25) {
+    if (isHeartIdle) {
+      const heartPulse = 0.7 + 0.3 * Math.sin(amb * 2.2);
+      aUL = lerp(aUL, 2.25, heartPulse);
+      aUR = lerp(aUR, -2.25, heartPulse);
+      aFL = lerp(aFL, 1.38, heartPulse);
+      aFR = lerp(aFR, -1.38, heartPulse);
+    } else if (style === 'victory' || style === 'wave') {
+      aUR = -1.9 + Math.sin(amb * 4.5) * 0.25;
+      aFR = -0.35 + Math.sin(amb * 5.2) * 0.2;
+      headTilt += 0.08;
+    } else if (style === 'hero' || style === 'runwayPose') {
+      aUL = 0.72;
+      aUR = -0.72;
+      aFL = -1.2;
+      aFR = 1.2;
+      tAL += 0.08;
+      tAR -= 0.1;
+    } else if (style === 'ballet') {
+      aUL = 2.4 + Math.sin(amb * 1.4) * 0.1;
+      aUR = -2.4 - Math.sin(amb * 1.4) * 0.1;
+      aFL = 0.65;
+      aFR = -0.65;
+      tAR -= 0.28;
+      kAR = 0.65;
+    } else if (style === 'rockstar') {
+      aUR = -2.25 + Math.sin(amb * 6) * 0.16;
+      aFR = -0.5;
+      aUL = 0.55;
+      aFL = -0.9;
+      headTilt += Math.sin(amb * 5) * 0.09;
+    } else if (style === 'curtsy') {
+      aUL = 0.52;
+      aUR = -0.52;
+      tAL += 0.12;
+      kAL = -0.24;
+      headTilt += 0.11;
+    } else if (style === 'hug') {
+      aUL = 0.85;
+      aUR = -0.85;
+      aFL = -1.45;
+      aFR = 1.45;
+    } else if (style === 'cheer') {
+      aUL = 2.4 + Math.sin(amb * 6) * 0.28;
+      aUR = -2.4 - Math.sin(amb * 6) * 0.28;
+    } else if (style === 'meditate') {
+      aUL = 0.72;
+      aUR = -0.72;
+      aFL = -1.25;
+      aFR = 1.25;
+      tAL = 0.45;
+      tAR = -0.45;
+      kAL = -1.35;
+      kAR = 1.35;
+    } else if (isSpace) {
+      aUL += 0.34 + Math.sin(amb * 1.3) * 0.12;
+      aUR -= 0.34 + Math.sin(amb * 1.3) * 0.12;
+    }
+  }
 
   const sp = clamp01((t - 49.6) / 2.3);
   let spinAng = 6.28318 * eio(sp);
@@ -249,7 +326,11 @@ export function computePose(
   let swayEff = sway;
   if (spinAng > 0.01 && spinAng < 6.27) swayEff += Math.sin(spinAng * 2) * 0.03;
 
-  let hopY = isSpace ? -38 + Math.sin(amb * 1.45) * 24 : 0;
+  let hopY = isSpace
+    ? -38 + Math.sin(amb * 1.45) * 24
+    : style === 'jump'
+      ? -Math.abs(Math.sin(amb * 3.8)) * 75
+      : 0;
   let sqx = 1;
   let sqy = 1;
   const h1 = (t - 54.6) / 0.85;
@@ -331,7 +412,134 @@ export function computePose(
   };
 }
 
-export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1, expression: ExpressionId = 'happy') {
+export function drawDollBaseEars(
+  cx: CanvasRenderingContext2D,
+  P: DollPose,
+  dollBase: DollBaseId = 'classic',
+  skinTone = 1
+) {
+  if (dollBase === 'classic' || dollBase === 'porcelain' || dollBase === 'angel' || dollBase === 'starChild') {
+    return;
+  }
+  const hw = P.RW(0, -490);
+  const tone = SKIN_TONES[clamp(skinTone, 0, SKIN_TONES.length - 1)];
+  cx.save();
+  cx.translate(hw.x, hw.y);
+  cx.rotate(P.sway + P.headTilt);
+  cx.scale(P.spinSX * P.bx, P.sy);
+  cx.globalAlpha *= P.dollA;
+  cx.lineJoin = 'round';
+
+  for (const s of [-1, 1]) {
+    if (dollBase === 'kitty' || dollBase === 'fox') {
+      const p = new Path2D();
+      p.moveTo(s * 62, -96);
+      p.lineTo(s * 124, -186);
+      p.lineTo(s * 138, -56);
+      p.closePath();
+      cx.fillStyle = dollBase === 'fox' ? '#F77F00' : '#FFFDF7';
+      cx.fill(p);
+      cx.strokeStyle = PAL.ink;
+      cx.lineWidth = 4;
+      cx.stroke(p);
+      const inner = new Path2D();
+      inner.moveTo(s * 76, -98);
+      inner.lineTo(s * 114, -158);
+      inner.lineTo(s * 122, -74);
+      inner.closePath();
+      cx.fillStyle = dollBase === 'fox' ? '#FFFDF7' : '#FFAFCC';
+      cx.fill(inner);
+    } else if (dollBase === 'bunny') {
+      cx.fillStyle = '#FFF0F6';
+      cx.strokeStyle = PAL.ink;
+      cx.lineWidth = 4;
+      cx.beginPath();
+      cx.ellipse(s * 54, -196, 26, 86, s * 0.14, 0, Math.PI * 2);
+      cx.fill();
+      cx.stroke();
+      cx.fillStyle = '#FFAFCC';
+      cx.beginPath();
+      cx.ellipse(s * 54, -196, 13, 62, s * 0.14, 0, Math.PI * 2);
+      cx.fill();
+    } else if (dollBase === 'bear' || dollBase === 'panda' || dollBase === 'capybara') {
+      const col = dollBase === 'panda' ? '#2B2D42' : dollBase === 'capybara' ? '#A46A3C' : '#C68B59';
+      cx.fillStyle = col;
+      cx.strokeStyle = PAL.ink;
+      cx.lineWidth = 4;
+      cx.beginPath();
+      cx.arc(s * 102, -110, 38, 0, Math.PI * 2);
+      cx.fill();
+      cx.stroke();
+      cx.fillStyle = dollBase === 'panda' ? '#495057' : '#F6E3CE';
+      cx.beginPath();
+      cx.arc(s * 102, -110, 18, 0, Math.PI * 2);
+      cx.fill();
+    } else if (dollBase === 'elf' || dollBase === 'vampire') {
+      const p = new Path2D();
+      p.moveTo(s * 116, -8);
+      p.lineTo(s * 184, -44);
+      p.lineTo(s * 122, 34);
+      p.closePath();
+      cx.fillStyle = dollBase === 'vampire' ? '#EAE4F2' : tone.base;
+      cx.fill(p);
+      cx.strokeStyle = PAL.ink;
+      cx.lineWidth = 3.5;
+      cx.stroke(p);
+    } else if (dollBase === 'mermaid') {
+      const p = new Path2D();
+      p.moveTo(s * 118, -28);
+      p.quadraticCurveTo(s * 186, -54, s * 170, 20);
+      p.quadraticCurveTo(s * 144, 42, s * 118, 28);
+      p.closePath();
+      cx.fillStyle = '#48CAE4';
+      cx.fill(p);
+      cx.strokeStyle = '#0096C7';
+      cx.lineWidth = 3.5;
+      cx.stroke(p);
+    } else if (dollBase === 'devil') {
+      const horn = new Path2D();
+      horn.moveTo(s * 48, -112);
+      horn.quadraticCurveTo(s * 76, -186, s * 110, -172);
+      horn.quadraticCurveTo(s * 88, -124, s * 74, -104);
+      horn.closePath();
+      cx.fillStyle = '#E63946';
+      cx.fill(horn);
+      cx.strokeStyle = PAL.ink;
+      cx.lineWidth = 3.5;
+      cx.stroke(horn);
+    } else if (dollBase === 'robot' || dollBase === 'alien') {
+      cx.strokeStyle = dollBase === 'robot' ? '#0096C7' : '#52B788';
+      cx.lineWidth = 6;
+      cx.beginPath();
+      cx.moveTo(s * 68, -114);
+      cx.lineTo(s * 92, -176);
+      cx.stroke();
+      cx.fillStyle = dollBase === 'robot' ? '#00F5D4' : '#A8F9A0';
+      cx.beginPath();
+      cx.arc(s * 94, -182, 14, 0, Math.PI * 2);
+      cx.fill();
+      cx.stroke();
+    } else if (dollBase === 'origamiDoll') {
+      // Origami folded geometric cheek/head highlight
+      cx.strokeStyle = 'rgba(122,84,44,0.35)';
+      cx.lineWidth = 2.5;
+      cx.beginPath();
+      cx.moveTo(0, -130);
+      cx.lineTo(s * 110, 0);
+      cx.lineTo(0, 120);
+      cx.stroke();
+    }
+  }
+  cx.restore();
+}
+
+export function drawFace(
+  cx: CanvasRenderingContext2D,
+  P: DollPose,
+  skinTone = 1,
+  expression: ExpressionId = 'happy',
+  dollBase: DollBaseId = 'classic'
+) {
   const hw = P.RW(0, -490);
   const tone = SKIN_TONES[clamp(skinTone, 0, SKIN_TONES.length - 1)];
   cx.save();
@@ -342,9 +550,29 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1
   const lid = P.lid;
   const sm = P.smile;
 
+  // Base face decals (panda eye patches, robot cheek bolts, starChild/porcelain)
+  if (dollBase === 'panda') {
+    for (const s of [-1, 1]) {
+      cx.fillStyle = '#2B2D42';
+      cx.beginPath();
+      cx.ellipse(56 * s, 10, 28, 34, s * 0.24, 0, Math.PI * 2);
+      cx.fill();
+    }
+  } else if (dollBase === 'robot') {
+    for (const s of [-1, 1]) {
+      cx.fillStyle = '#90E0EF';
+      cx.beginPath();
+      cx.arc(106 * s, 10, 12, 0, Math.PI * 2);
+      cx.fill();
+      cx.strokeStyle = '#0077B6';
+      cx.lineWidth = 2.5;
+      cx.stroke();
+    }
+  }
+
   for (let s = -1; s <= 1; s += 2) {
     const ex = 56 * s;
-    cx.strokeStyle = 'rgba(110,80,48,0.78)';
+    cx.strokeStyle = dollBase === 'panda' ? '#FFFDF7' : 'rgba(110,80,48,0.78)';
     cx.lineWidth = 4;
     cx.lineCap = 'round';
     cx.beginPath();
@@ -352,27 +580,51 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1
     cx.quadraticCurveTo(ex, -34 - sm * 6, ex + 17, -26 - sm * 4);
     cx.stroke();
 
-    const isSleepy = expression === 'sleepy';
+    const isSleepy = expression === 'sleepy' || expression === 'shy';
     const isWinkRight = expression === 'wink' && s === 1;
     const isKissEye = expression === 'kiss' && s === -1;
 
-    if (lid > 0.92 || isSleepy || isWinkRight || isKissEye) {
+    if (expression === 'cool') {
+      cx.fillStyle = '#1D3557';
+      cx.fill(rr(ex - 26, -8, 52, 32, 10));
+      cx.fillStyle = 'rgba(255,255,255,0.45)';
+      cx.fillRect(ex - 16, -2, 16, 6);
+    } else if (expression === 'robotLed' || dollBase === 'robot') {
+      cx.fillStyle = '#023E8A';
+      cx.fill(rr(ex - 20, -6, 40, 28, 8));
+      cx.fillStyle = '#00F5D4';
+      cx.beginPath();
+      cx.arc(ex, 8, 9, 0, Math.PI * 2);
+      cx.fill();
+    } else if (expression === 'dizzy') {
       cx.strokeStyle = PAL.navyD;
+      cx.lineWidth = 3.5;
+      cx.beginPath();
+      cx.arc(ex, 10, 14, 0, Math.PI * 1.6);
+      cx.stroke();
+      cx.beginPath();
+      cx.arc(ex, 10, 6, 0, Math.PI * 1.5);
+      cx.stroke();
+    } else if (expression === 'heartEyes') {
+      cx.fillStyle = '#FF4D6D';
+      cx.fill(heartP(ex, 10, 20));
+    } else if (lid > 0.92 || isSleepy || isWinkRight || isKissEye) {
+      cx.strokeStyle = dollBase === 'panda' ? '#FFFFFF' : PAL.navyD;
       cx.lineWidth = 4.6;
       cx.beginPath();
       cx.moveTo(ex - 16, 12);
-      cx.quadraticCurveTo(ex, isSleepy ? 22 : 2, ex + 16, 12);
+      cx.quadraticCurveTo(ex, expression === 'sleepy' ? 22 : 2, ex + 16, 12);
       cx.stroke();
-    } else if (expression === 'starry') {
+    } else if (expression === 'starry' || expression === 'magical') {
       cx.fillStyle = PAL.navyD;
       cx.beginPath();
       cx.ellipse(ex, 10, 16, 20, 0, 0, Math.PI * 2);
       cx.fill();
-      cx.fillStyle = '#FFE45E';
+      cx.fillStyle = expression === 'magical' ? '#00F5D4' : '#FFE45E';
       cx.fill(starP(ex, 10, 11, 4.5, 4, -Math.PI / 2));
     } else {
       const eh = (expression === 'surprised' ? 23 : 19) * (1 - lid * 0.9);
-      cx.fillStyle = PAL.navyD;
+      cx.fillStyle = dollBase === 'vampire' ? '#9D4EDD' : PAL.navyD;
       cx.beginPath();
       cx.ellipse(ex, 10, expression === 'surprised' ? 16 : 14.5, Math.max(2, eh), 0, 0, Math.PI * 2);
       cx.fill();
@@ -385,21 +637,54 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1
       cx.fill();
     }
 
-    const cg = cx.createRadialGradient(88 * s, 52, 2, 88 * s, 52, 26);
-    cg.addColorStop(0, tone.blush);
+    const blushRad = expression === 'shy' || expression === 'puffy' ? 32 : 26;
+    const cg = cx.createRadialGradient(88 * s, 52, 2, 88 * s, 52, blushRad);
+    cg.addColorStop(0, expression === 'shy' ? '#FF70A6' : tone.blush);
     cg.addColorStop(1, 'rgba(243,168,184,0)');
     cx.fillStyle = cg;
     cx.beginPath();
-    cx.arc(88 * s, 52, 26, 0, Math.PI * 2);
+    cx.arc(88 * s, 52, blushRad, 0, Math.PI * 2);
     cx.fill();
   }
 
-  cx.strokeStyle = tone.shade;
-  cx.lineWidth = 2.6;
-  cx.beginPath();
-  cx.arc(0, 32, 6, 0.3, 2.8);
-  cx.stroke();
+  // Kitty whiskers / StarChild / Mermaid scales / Capybara snout
+  if (dollBase === 'kitty' || dollBase === 'fox') {
+    cx.strokeStyle = PAL.ink;
+    cx.lineWidth = 2.6;
+    for (const s of [-1, 1]) {
+      cx.beginPath();
+      cx.moveTo(s * 78, 40);
+      cx.lineTo(s * 114, 34);
+      cx.moveTo(s * 78, 52);
+      cx.lineTo(s * 116, 54);
+      cx.stroke();
+    }
+  } else if (dollBase === 'capybara' || dollBase === 'bear') {
+    cx.fillStyle = dollBase === 'capybara' ? '#C68B59' : '#F6E3CE';
+    cx.beginPath();
+    cx.ellipse(0, 44, 24, 17, 0, 0, Math.PI * 2);
+    cx.fill();
+  } else if (dollBase === 'starChild' || dollBase === 'alien') {
+    cx.fillStyle = dollBase === 'starChild' ? '#FFD166' : '#80ED99';
+    cx.fill(starP(-82, 48, 10, 4, 4, 0));
+    cx.fill(starP(82, 48, 10, 4, 4, 0));
+  }
 
+  // Nose
+  if (dollBase === 'kitty' || dollBase === 'bunny' || dollBase === 'capybara' || dollBase === 'panda') {
+    cx.fillStyle = dollBase === 'capybara' || dollBase === 'panda' ? '#3D2B1F' : '#FF5C8A';
+    cx.beginPath();
+    cx.ellipse(0, 34, 8, 6, 0, 0, Math.PI * 2);
+    cx.fill();
+  } else {
+    cx.strokeStyle = tone.shade;
+    cx.lineWidth = 2.6;
+    cx.beginPath();
+    cx.arc(0, 32, 6, 0.3, 2.8);
+    cx.stroke();
+  }
+
+  // Mouth (16 expressions + vampire fangs!)
   if (expression === 'kiss') {
     cx.fillStyle = PAL.red;
     cx.beginPath();
@@ -407,16 +692,48 @@ export function drawFace(cx: CanvasRenderingContext2D, P: DollPose, skinTone = 1
     cx.fill();
     cx.fillStyle = PAL.pink;
     cx.fill(heartP(36, 48, 12));
-  } else if (expression === 'surprised') {
+  } else if (expression === 'surprised' || expression === 'singing') {
     cx.fillStyle = '#B34A4A';
     cx.beginPath();
-    cx.ellipse(0, 68, 11, 14, 0, 0, Math.PI * 2);
+    cx.ellipse(0, 68, expression === 'singing' ? 14 : 11, expression === 'singing' ? 17 : 14, 0, 0, Math.PI * 2);
     cx.fill();
-  } else if (expression === 'sleepy') {
-    cx.fillStyle = '#B34A4A';
+    if (expression === 'singing') {
+      cx.fillStyle = PAL.gold;
+      cx.font = 'bold 28px sans-serif';
+      cx.fillText('♪', 38, 52);
+    }
+  } else if (expression === 'sleepy' || expression === 'puffy') {
+    cx.fillStyle = expression === 'puffy' ? PAL.ink : '#B34A4A';
     cx.beginPath();
-    cx.arc(0, 64, 7, 0, Math.PI * 2);
+    cx.arc(0, 64, expression === 'puffy' ? 4 : 7, 0, Math.PI * 2);
     cx.fill();
+  } else if (expression === 'tongue') {
+    cx.strokeStyle = PAL.ink;
+    cx.lineWidth = 4;
+    cx.beginPath();
+    cx.moveTo(-18, 60);
+    cx.quadraticCurveTo(0, 74, 18, 60);
+    cx.stroke();
+    cx.fillStyle = '#FF5C8A';
+    cx.beginPath();
+    cx.ellipse(6, 72, 9, 12, 0, 0, Math.PI);
+    cx.fill();
+  } else if (expression === 'vampire' || dollBase === 'vampire') {
+    cx.strokeStyle = PAL.ink;
+    cx.lineWidth = 4;
+    cx.beginPath();
+    cx.moveTo(-19, 62);
+    cx.quadraticCurveTo(0, 78, 19, 62);
+    cx.stroke();
+    cx.fillStyle = '#FFFFFF';
+    for (const fx of [-10, 10]) {
+      cx.beginPath();
+      cx.moveTo(fx - 4, 65);
+      cx.lineTo(fx, 76);
+      cx.lineTo(fx + 4, 65);
+      cx.closePath();
+      cx.fill();
+    }
   } else if (sm > 0.82) {
     cx.fillStyle = '#B34A4A';
     cx.beginPath();
@@ -513,7 +830,7 @@ export function renderDollCharacter(
   const boaR = Math.sin(amb * 1.5) * 0.02;
   const fanWave = t > 46 ? Math.sin(amb * 3) * 0.12 : 0;
 
-  // Back-layer accessories (wings, heroCape, backpack, parasol, umbrella)
+  // Back-layer accessories (wings, angelWings, batWings, heroCape, backpack, jetpack, tails, parasol, umbrella)
   if (vis.accOn('heroCape')) {
     const wcp = vis.wob('heroCape');
     drawLocal(SPR.acc.heroCape, 0, -290, Math.sin(amb * 2) * 0.04 + wcp.r, wcp.s, wcp.s);
@@ -523,9 +840,29 @@ export function renderDollCharacter(
     const wingFlutter = Math.sin(amb * 4) * 0.06;
     drawLocal(SPR.acc.wings, 0, -240, wwg.r, (1 - Math.abs(wingFlutter)) * wwg.s, wwg.s);
   }
+  if (vis.accOn('angelWings')) {
+    const waw = vis.wob('angelWings');
+    drawLocal(SPR.acc.angelWings, 0, -246, waw.r, (1 - Math.abs(Math.sin(amb * 3) * 0.05)) * waw.s, waw.s);
+  }
+  if (vis.accOn('batWings')) {
+    const wbw = vis.wob('batWings');
+    drawLocal(SPR.acc.batWings, 0, -246, wbw.r, (1 - Math.abs(Math.sin(amb * 4.5) * 0.06)) * wbw.s, wbw.s);
+  }
+  if (vis.accOn('catTail')) {
+    const wct = vis.wob('catTail');
+    drawLocal(SPR.acc.catTail, 54, -40, Math.sin(amb * 3) * 0.14 + wct.r, wct.s, wct.s);
+  }
+  if (vis.accOn('dragonTail')) {
+    const wdt = vis.wob('dragonTail');
+    drawLocal(SPR.acc.dragonTail, 54, -36, Math.sin(amb * 2.5) * 0.1 + wdt.r, wdt.s, wdt.s);
+  }
   if (vis.accOn('backpack')) {
     const wbp = vis.wob('backpack');
     drawLocal(SPR.acc.backpack, 0, -250, wbp.r, wbp.s, wbp.s);
+  }
+  if (vis.accOn('jetpack')) {
+    const wjp = vis.wob('jetpack');
+    drawLocal(SPR.acc.jetpack, 0, -248, wjp.r, wjp.s, wjp.s);
   }
 
   for (const umbrellaKey of ['parasol', 'umbrella'] as const) {
@@ -591,6 +928,10 @@ export function renderDollCharacter(
     const wb = vis.wob('bottom');
     drawLocal(botSpr, 0, -84, skirtR + wb.r, wb.s, wb.s);
   }
+  if (vis.accOn('mermaidTail')) {
+    const wmt = vis.wob('mermaidTail');
+    drawLocal(SPR.acc.mermaidTail, 0, -84, skirtR + wmt.r, wmt.s, wmt.s);
+  }
 
   if (vis.topOn) {
     const wt = vis.wob('top');
@@ -634,9 +975,18 @@ export function renderDollCharacter(
     drawLocal(SPR.acc.kitty, -42, -135, Math.sin(amb * 2) * 0.04 + wk.r, wk.s, wk.s);
   }
 
+  if (vis.accOn('origamiCrane')) {
+    const woc = vis.wob('origamiCrane');
+    drawLocal(SPR.acc.origamiCrane, 92, -310, Math.sin(amb * 2.4) * 0.08 + woc.r, woc.s, woc.s);
+  }
+
   if (vis.accOn('necklace') && !P.backView) {
     const wn = vis.wob('necklace');
     drawLocal(SPR.acc.necklace, 0, -318, wn.r, wn.s, wn.s);
+  }
+  if (vis.accOn('beadsCollar') && !P.backView) {
+    const wbc = vis.wob('beadsCollar');
+    drawLocal(SPR.acc.beadsCollar, 0, -316, wbc.r, wbc.s, wbc.s);
   }
   if (vis.accOn('scarf')) {
     const ws = vis.wob('scarf');
@@ -647,8 +997,9 @@ export function renderDollCharacter(
     drawLocal(SPR.acc.boa, 0, -296, boaR + wbo.r, wbo.s, wbo.s);
   }
 
+  drawDollBaseEars(cx, P, outfit.dollBase ?? 'classic', outfit.skinTone);
   drawLocal(B.head, 0, -490, P.headTilt);
-  if (!P.backView) drawFace(cx, P, outfit.skinTone, outfit.expression);
+  if (!P.backView) drawFace(cx, P, outfit.skinTone, outfit.expression, outfit.dollBase ?? 'classic');
 
   if (P.backView) {
     drawLocal(hairSet.back, 0, -490, hairR);
@@ -660,6 +1011,10 @@ export function renderDollCharacter(
   }
 
   // Head & Face accessories
+  if (vis.accOn('angelHalo')) {
+    const wah = vis.wob('angelHalo');
+    drawLocal(SPR.acc.angelHalo, 0, -685 + Math.sin(amb * 2.5) * 8, P.headTilt + wah.r, wah.s, wah.s);
+  }
   if (vis.accOn('flowerCrown')) {
     const wfc = vis.wob('flowerCrown');
     drawLocal(SPR.acc.flowerCrown, 0, -600, P.headTilt + wfc.r, wfc.s, wfc.s);
@@ -668,17 +1023,37 @@ export function renderDollCharacter(
     const weh = vis.wob('earHeadband');
     drawLocal(SPR.acc.earHeadband, 0, -610, P.headTilt + weh.r, weh.s, weh.s);
   }
+  if (vis.accOn('kpopEars')) {
+    const wke = vis.wob('kpopEars');
+    drawLocal(SPR.acc.kpopEars, 0, -614, P.headTilt + wke.r, wke.s, wke.s);
+  }
   if (vis.accOn('giantBow')) {
     const wgb = vis.wob('giantBow');
     drawLocal(SPR.acc.giantBow, 0, -640, P.headTilt + wgb.r, wgb.s, wgb.s);
+  }
+  if (vis.accOn('newspaperBow')) {
+    const wnb = vis.wob('newspaperBow');
+    drawLocal(SPR.acc.newspaperBow, 0, -642, P.headTilt + wnb.r, wnb.s, wnb.s);
+  }
+  if (vis.accOn('capyOrange')) {
+    const wco = vis.wob('capyOrange');
+    drawLocal(SPR.acc.capyOrange, 0, -650, P.headTilt + wco.r, wco.s, wco.s);
   }
   if (vis.accOn('crown')) {
     const wcr = vis.wob('crown');
     drawLocal(SPR.acc.crown, 0, -648, P.headTilt + wcr.r, wcr.s, wcr.s);
   }
+  if (vis.accOn('galaxyCrown')) {
+    const wgc = vis.wob('galaxyCrown');
+    drawLocal(SPR.acc.galaxyCrown, 0, -648, P.headTilt + wgc.r, wgc.s, wgc.s);
+  }
   if (vis.accOn('hat')) {
     const wh = vis.wob('hat');
     drawLocal(SPR.acc.hat, 0, -618, -0.08 + wh.r, wh.s, wh.s);
+  }
+  if (vis.accOn('strawHat')) {
+    const wsh = vis.wob('strawHat');
+    drawLocal(SPR.acc.strawHat, 0, -618, -0.06 + wsh.r, wsh.s, wsh.s);
   }
   if (vis.accOn('mermaidStar')) {
     const wms = vis.wob('mermaidStar');
@@ -694,16 +1069,28 @@ export function renderDollCharacter(
       const wsg = vis.wob('starGlasses');
       drawLocal(SPR.acc.starGlasses, 0, -490, P.headTilt + wsg.r, wsg.s, wsg.s);
     }
+    if (vis.accOn('neonGlasses')) {
+      const wng = vis.wob('neonGlasses');
+      drawLocal(SPR.acc.neonGlasses, 0, -490, P.headTilt + wng.r, wng.s, wng.s);
+    }
     if (vis.accOn('carnivalMask')) {
       const wcm = vis.wob('carnivalMask');
       drawLocal(SPR.acc.carnivalMask, 0, -490, P.headTilt + wcm.r, wcm.s, wcm.s);
     }
+  }
+  if (vis.accOn('spaceHelmet')) {
+    const wsh2 = vis.wob('spaceHelmet');
+    drawLocal(SPR.acc.spaceHelmet, 0, -496, P.headTilt + wsh2.r, wsh2.s, wsh2.s);
   }
 
   // Hand-held accessories
   if (vis.accOn('fan')) {
     const wfa = vis.wob('fan');
     drawLimbAt(SPR.acc.fan, P.armR.h, -0.55 + fanWave + (P.aUR + P.aFR) * 0.3 + wfa.r, 1);
+  }
+  if (vis.accOn('sakuraFan')) {
+    const wsf = vis.wob('sakuraFan');
+    drawLimbAt(SPR.acc.sakuraFan, P.armR.h, -0.55 + fanWave + (P.aUR + P.aFR) * 0.3 + wsf.r, 1);
   }
   if (vis.accOn('wand')) {
     const wwd = vis.wob('wand');
@@ -713,6 +1100,34 @@ export function renderDollCharacter(
     const wmc = vis.wob('mic');
     drawLimbAt(SPR.acc.mic, P.armR.h, 0.1 + (P.aUR + P.aFR) * 0.5 + wmc.r, 1);
   }
+  if (vis.accOn('micGlow')) {
+    const wmg = vis.wob('micGlow');
+    drawLimbAt(SPR.acc.micGlow, P.armR.h, 0.1 + (P.aUR + P.aFR) * 0.5 + wmg.r, 1);
+  }
+  if (vis.accOn('lightstick')) {
+    const wls = vis.wob('lightstick');
+    drawLimbAt(SPR.acc.lightstick, P.armR.h, 0.2 + Math.sin(amb * 5) * 0.18 + (P.aUR + P.aFR) * 0.4 + wls.r, 1);
+  }
+  if (vis.accOn('knightSword')) {
+    const wks = vis.wob('knightSword');
+    drawLimbAt(SPR.acc.knightSword, P.armR.h, 0.22 + (P.aUR + P.aFR) * 0.4 + wks.r, 1);
+  }
+  if (vis.accOn('knightShield')) {
+    const wksh = vis.wob('knightShield');
+    drawLimbAt(SPR.acc.knightShield, P.armL.h, (P.aUL + P.aFL) * 0.3 + wksh.r, 1);
+  }
+  if (vis.accOn('pandeiro')) {
+    const wpd = vis.wob('pandeiro');
+    drawLimbAt(SPR.acc.pandeiro, P.armL.h, Math.sin(amb * 6) * 0.14 + wpd.r, 1);
+  }
+  if (vis.accOn('paperLantern')) {
+    const wpl = vis.wob('paperLantern');
+    drawLimbAt(SPR.acc.paperLantern, P.armL.h, Math.sin(amb * 2.2) * 0.1 + wpl.r, 1);
+  }
+  if (vis.accOn('wizardBook')) {
+    const wwb = vis.wob('wizardBook');
+    drawLimbAt(SPR.acc.wizardBook, P.armL.h, (P.aUL + P.aFL) * 0.3 + wwb.r, 1);
+  }
   if (vis.accOn('bouquet')) {
     const wbq = vis.wob('bouquet');
     drawLimbAt(SPR.acc.bouquet, P.armL.h, -0.2 + (P.aUL + P.aFL) * 0.4 + wbq.r, 1);
@@ -721,10 +1136,26 @@ export function renderDollCharacter(
     const wbl = vis.wob('balloon');
     drawLimbAt(SPR.acc.balloon, P.armL.h, Math.sin(amb * 2) * 0.08 + wbl.r, 1);
   }
+
+  // Animated Paper Pet companion beside the doll!
+  const petId: PetId = outfit.pet ?? 'none';
+  const petSpr = SPR.pets?.[petId];
+  if (petId !== 'none' && petSpr) {
+    const petBob = petId === 'butterfly' ? -240 + Math.sin(amb * 4) * 32 : -Math.abs(Math.sin(amb * 3.1)) * 18;
+    const petPt = P.RW(212, 574 + petBob);
+    drawSpr(cx, petSpr, petPt.x, petPt.y, {
+      r: Math.sin(amb * 2.4) * 0.05,
+      sx: Math.abs(P.bx) * 0.92,
+      sy: P.sy * 0.92,
+      a: P.dollA,
+    });
+  }
 }
 
 export function cloneOutfit(o: Outfit): Outfit {
   return {
+    dollBase: o.dollBase ?? 'classic',
+    pet: o.pet ?? 'none',
     hairShape: o.hairShape,
     hairColor: o.hairColor,
     top: o.top,
@@ -738,7 +1169,7 @@ export function cloneOutfit(o: Outfit): Outfit {
 }
 
 export function randOutfit(rnd: () => number, current?: Outfit): Outfit {
-  const patterns: Outfit['paperPattern'][] = [
+  const patterns: PaperPatternId[] = [
     'plain',
     'lace',
     'kraft',
@@ -751,18 +1182,78 @@ export function randOutfit(rnd: () => number, current?: Outfit): Outfit {
     'flowers',
     'hearts',
     'rainbow',
+    'holographic',
+    'sheetMusic',
+    'origami',
+    'newspaper',
+    'watercolor',
+    'galaxy',
+    'tartan',
+    'goldLeaf',
+    'cardboard',
+    'pixel',
+    'confetti',
+    'clouds',
   ];
-  const exps: ExpressionId[] = ['happy', 'wink', 'kiss', 'surprised', 'starry'];
+  const exps: ExpressionId[] = [
+    'happy',
+    'wink',
+    'kiss',
+    'surprised',
+    'starry',
+    'heartEyes',
+    'tongue',
+    'shy',
+    'cool',
+    'singing',
+    'magical',
+  ];
+  const bases: DollBaseId[] = [
+    'classic',
+    'kitty',
+    'robot',
+    'capybara',
+    'vampire',
+    'elf',
+    'mermaid',
+    'alien',
+    'bear',
+    'bunny',
+    'angel',
+    'devil',
+    'fox',
+    'panda',
+    'porcelain',
+    'starChild',
+    'origamiDoll',
+  ];
+  const pets: PetId[] = [
+    'none',
+    'capybara',
+    'dragon',
+    'unicorn',
+    'kitty',
+    'puppy',
+    'bunny',
+    'fox',
+    'owl',
+    'axolotl',
+    'redPanda',
+    'penguin',
+    'butterfly',
+  ];
   const o: Outfit = {
-    hairShape: Math.floor(rnd() * 12),
-    hairColor: Math.floor(rnd() * 8),
-    top: Math.floor(rnd() * 16),
-    bottom: Math.floor(rnd() * 14),
-    shoes: Math.floor(rnd() * 12),
+    dollBase: bases[Math.floor(rnd() * bases.length)],
+    pet: pets[Math.floor(rnd() * pets.length)],
+    hairShape: Math.floor(rnd() * 16),
+    hairColor: Math.floor(rnd() * 12),
+    top: Math.floor(rnd() * 32),
+    bottom: Math.floor(rnd() * 28),
+    shoes: Math.floor(rnd() * 26),
     skinTone: current ? current.skinTone : Math.floor(rnd() * 6),
     expression: exps[Math.floor(rnd() * exps.length)],
     paperPattern: patterns[Math.floor(rnd() * patterns.length)],
-    acc: Object.fromEntries(ACC_KEYS.map((k, idx) => [k, idx < 7 ? rnd() < 0.28 : rnd() < 0.14])) as Record<
+    acc: Object.fromEntries(ACC_KEYS.map((k, idx) => [k, idx < 7 ? rnd() < 0.2 : rnd() < 0.08])) as Record<
       AccKey,
       boolean
     >,
@@ -1086,7 +1577,7 @@ export function drawHairSelectionCards(
   const baseY = isWide ? 390 : 330;
   const cardScale = isWide ? 0.88 : 0.95;
 
-  const altColor = (outfit.hairColor + 1) % 8;
+  const altColor = (outfit.hairColor + 1) % 12;
   for (let i = 0; i < 2; i++) {
     const x = xs[i];
     const y = baseY + Math.sin(amb * 1.4 + i * 2) * 8;
@@ -1096,7 +1587,7 @@ export function drawHairSelectionCards(
       sy: s * cardScale,
       a: Math.min(1, cp * 2) * out,
     });
-    const hs = SPR.getHair(i === 0 ? outfit.hairShape : (outfit.hairShape + 1) % 12, i === 0 ? outfit.hairColor : altColor);
+    const hs = SPR.getHair(i === 0 ? outfit.hairShape : (outfit.hairShape + 1) % 16, i === 0 ? outfit.hairColor : altColor);
     const ms = 0.24 * s * cardScale;
     drawSpr(cx, hs.back, x, y + 18 * s, { sx: ms, sy: ms, a: out });
     drawSpr(cx, hs.front, x, y + 18 * s, { sx: ms, sy: ms, a: out });
@@ -1266,28 +1757,33 @@ export function targetOf(P: DollPose, slot: SlotKey): { p: { x: number; y: numbe
   if (slot === 'bottom') return { p: P.RW(0, -84), r: P.sway, m: 1 };
   if (slot === 'shoeL') return { p: P.RW(P.legL.w.x, P.legL.w.y), r: P.sway + P.tAL + P.kAL, m: -1 };
   if (slot === 'shoeR') return { p: P.RW(P.legR.w.x, P.legR.w.y), r: P.sway + P.tAR + P.kAR, m: 1 };
-  if (slot === 'hat') return { p: P.RW(0, -618), r: P.sway - 0.08, m: 1 };
-  if (slot === 'crown') return { p: P.RW(0, -648), r: P.sway + P.headTilt, m: 1 };
-  if (slot === 'earHeadband') return { p: P.RW(0, -610), r: P.sway + P.headTilt, m: 1 };
-  if (slot === 'giantBow') return { p: P.RW(0, -640), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'hat' || slot === 'strawHat') return { p: P.RW(0, -618), r: P.sway - 0.08, m: 1 };
+  if (slot === 'crown' || slot === 'galaxyCrown') return { p: P.RW(0, -648), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'earHeadband' || slot === 'kpopEars') return { p: P.RW(0, -610), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'giantBow' || slot === 'newspaperBow') return { p: P.RW(0, -640), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'angelHalo') return { p: P.RW(0, -685), r: P.sway + P.headTilt, m: 1 };
+  if (slot === 'capyOrange') return { p: P.RW(0, -650), r: P.sway + P.headTilt, m: 1 };
   if (slot === 'flowerCrown') return { p: P.RW(0, -600), r: P.sway + P.headTilt, m: 1 };
   if (slot === 'mermaidStar') return { p: P.RW(-104, -578), r: P.sway - 0.2, m: 1 };
-  if (slot === 'necklace') return { p: P.RW(0, -318), r: P.sway, m: 1 };
+  if (slot === 'necklace' || slot === 'beadsCollar') return { p: P.RW(0, -318), r: P.sway, m: 1 };
   if (slot === 'scarf') return { p: P.RW(0, -310), r: P.sway, m: 1 };
   if (slot === 'boa') return { p: P.RW(0, -296), r: P.sway, m: 1 };
-  if (slot === 'wings') return { p: P.RW(0, -240), r: P.sway, m: 1 };
+  if (slot === 'wings' || slot === 'angelWings' || slot === 'batWings') return { p: P.RW(0, -246), r: P.sway, m: 1 };
   if (slot === 'heroCape') return { p: P.RW(0, -290), r: P.sway, m: 1 };
-  if (slot === 'backpack') return { p: P.RW(0, -250), r: P.sway, m: 1 };
+  if (slot === 'backpack' || slot === 'jetpack') return { p: P.RW(0, -250), r: P.sway, m: 1 };
+  if (slot === 'catTail' || slot === 'dragonTail') return { p: P.RW(54, -40), r: P.sway, m: 1 };
+  if (slot === 'mermaidTail') return { p: P.RW(0, -84), r: P.sway, m: 1 };
+  if (slot === 'origamiCrane') return { p: P.RW(92, -310), r: P.sway, m: 1 };
   if (slot === 'kitty') return { p: P.RW(-42, -135), r: P.sway, m: 1 };
   if (slot === 'heartBag') return { p: P.RW(-110, -86), r: P.sway + 0.08, m: 1 };
   if (slot === 'gloves') return { p: P.RW(P.armR.e.x, P.armR.e.y), r: P.sway + P.aUR + P.aFR, m: 1 };
-  if (slot === 'fan' || slot === 'wand' || slot === 'mic') {
+  if (slot === 'fan' || slot === 'sakuraFan' || slot === 'wand' || slot === 'mic' || slot === 'micGlow' || slot === 'lightstick' || slot === 'knightSword') {
     return { p: P.RW(P.armR.h.x, P.armR.h.y), r: P.sway + (P.aUR + P.aFR) * 0.4, m: 1 };
   }
-  if (slot === 'bouquet' || slot === 'balloon') {
+  if (slot === 'bouquet' || slot === 'balloon' || slot === 'knightShield' || slot === 'pandeiro' || slot === 'paperLantern' || slot === 'wizardBook') {
     return { p: P.RW(P.armL.h.x, P.armL.h.y), r: P.sway, m: 1 };
   }
-  if (slot === 'glasses' || slot === 'starGlasses' || slot === 'carnivalMask') {
+  if (slot === 'glasses' || slot === 'starGlasses' || slot === 'neonGlasses' || slot === 'carnivalMask' || slot === 'spaceHelmet') {
     return { p: P.RW(0, -490), r: P.sway + P.headTilt, m: 1 };
   }
   return { p: P.RW(-268, -600), r: P.sway - 0.18, m: 1 };

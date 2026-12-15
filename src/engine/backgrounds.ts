@@ -12,6 +12,7 @@ import {
   goldDot,
   scallopBack,
 } from './paperCraft';
+import { renderExtraBgCanvas } from './extraBackgrounds';
 
 function bgLight(tc: CanvasRenderingContext2D, w: number, h: number) {
   const g = tc.createLinearGradient(0, 0, w * 0.9, h * 0.75);
@@ -173,6 +174,9 @@ function drawBunting(tc: CanvasRenderingContext2D, w: number, yTop: number, sag:
 }
 
 function renderBgCanvas(idx: number, layout: LayoutMode): HTMLCanvasElement {
+  if (idx >= 15) {
+    return renderExtraBgCanvas(idx, layout);
+  }
   const { isWide, CW, CH, groundY, stageScale } = stageMetricsBg(layout);
   const c = document.createElement('canvas');
   c.width = CW;
@@ -771,7 +775,7 @@ const bgCache = new Map<string, HTMLCanvasElement>();
 const bgThumbCache = new Map<string, string>();
 
 export function getBackgroundCanvas(idx: number, layout: LayoutMode): HTMLCanvasElement {
-  const safe = ((idx % 15) + 15) % 15;
+  const safe = ((idx % 35) + 35) % 35;
   const key = `${layout}-${safe}`;
   const hit = bgCache.get(key);
   if (hit) return hit;
@@ -781,7 +785,7 @@ export function getBackgroundCanvas(idx: number, layout: LayoutMode): HTMLCanvas
 }
 
 export function getBackgroundThumb(idx: number, layout: LayoutMode): string {
-  const safe = ((idx % 15) + 15) % 15;
+  const safe = ((idx % 35) + 35) % 35;
   const key = `${layout}-${safe}`;
   const hit = bgThumbCache.get(key);
   if (hit) return hit;

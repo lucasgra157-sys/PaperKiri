@@ -24,7 +24,15 @@ import {
   tabAt,
   flowerP,
 } from './paperCraft';
-import type { AccKey, PaperPatternId, Sprite } from './types';
+import {
+  buildExtraAccessories,
+  buildExtraBottoms,
+  buildExtraShoes,
+  buildExtraTops,
+  type WardrobeHelpers,
+} from './extraWardrobe';
+import { buildPetSprites } from './petSprites';
+import type { AccKey, PaperPatternId, PetId, Sprite } from './types';
 
 export interface TopSpriteDef {
   main: Sprite;
@@ -39,8 +47,20 @@ export interface SpriteBank {
   bots: Sprite[];
   shoes: Sprite[];
   acc: Record<AccKey, Sprite>;
+  pets: Record<PetId, Sprite | null>;
   getHair: (shapeIdx: number, colorIdx: number) => HairSpriteSet;
 }
+
+const helpers: WardrobeHelpers = {
+  makeSleeveU,
+  makeSleeveL,
+  makePuffSleeve,
+  makeBodiceTop,
+  makeSkirt,
+  makePants,
+  makeBaseShoe,
+  makeBoot,
+};
 
 function makeSleeveU(col: string, trim?: string): Sprite {
   return bake(110, 196, 55, 24, (tc) => {
@@ -374,6 +394,7 @@ function buildTops(pat: PaperPatternId): TopSpriteDef[] {
     { main: top13 },
     { main: top14, sleeveU: top14SleeveU, sleeveL: top14SleeveL },
     { main: top15, puffSleeve: top15Sleeve },
+    ...buildExtraTops(pat, helpers),
   ];
 }
 
@@ -615,7 +636,23 @@ function buildBottoms(pat: PaperPatternId): Sprite[] {
   // 13: Saia Tule Candy
   const bot13 = makeSkirt('#A9E5BB', PAL.pink, 'polka', { length: 390, width: 205, pleats: 6, trimColor: PAL.butter });
 
-  return [bot0, bot1, bot2, bot3, bot4, bot5, bot6, bot7, bot8, bot9, bot10, bot11, bot12, bot13];
+  return [
+    bot0,
+    bot1,
+    bot2,
+    bot3,
+    bot4,
+    bot5,
+    bot6,
+    bot7,
+    bot8,
+    bot9,
+    bot10,
+    bot11,
+    bot12,
+    bot13,
+    ...buildExtraBottoms(pat, helpers),
+  ];
 }
 
 // TODOS OS 12 SAPATOS COM ANCORAGEM EXACTA EM ax=54 (tornozelo) E SOLA ENVOLVENDO dy=+44 DO PÉ!
@@ -811,7 +848,21 @@ function buildShoes(): Sprite[] {
   // 11: Tênis escolar colorido
   const shoe11 = makeBaseShoe('#FF6B9D', PAL.white, { star: true });
 
-  return [shoe0, shoe1, shoe2, shoe3, shoe4, shoe5, shoe6, shoe7, shoe8, shoe9, shoe10, shoe11];
+  return [
+    shoe0,
+    shoe1,
+    shoe2,
+    shoe3,
+    shoe4,
+    shoe5,
+    shoe6,
+    shoe7,
+    shoe8,
+    shoe9,
+    shoe10,
+    shoe11,
+    ...buildExtraShoes(helpers),
+  ];
 }
 
 function buildAccessories(): Record<AccKey, Sprite> {
@@ -1264,6 +1315,7 @@ function buildAccessories(): Record<AccKey, Sprite> {
     flowerCrown,
     mermaidStar,
     balloon,
+    ...buildExtraAccessories(),
   };
 }
 
@@ -1280,6 +1332,7 @@ export function buildSpriteBank(skinTone: number, paperPattern: PaperPatternId):
     bots: buildBottoms(paperPattern),
     shoes: buildShoes(),
     acc: buildAccessories(),
+    pets: buildPetSprites(),
     getHair: getHairSprites,
   };
   spriteBankCache.set(key, bank);
